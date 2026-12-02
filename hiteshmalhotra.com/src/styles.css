@@ -16,6 +16,14 @@
         }
     }
 
+    /* Lucide icons default to a fixed 24px, which stops matching the rem-sized text
+       around them above 1920px wide (and when zooming there). Size them in rem;
+       a size-* class on an icon still overrides this. */
+    svg.lucide {
+        width: 1.5rem;
+        height: 1.5rem;
+    }
+
     body {
         @apply m-0;
         font-family: var(--font-body), serif;

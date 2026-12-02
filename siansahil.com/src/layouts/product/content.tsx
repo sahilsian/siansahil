@@ -32,8 +32,6 @@ interface ContentProps {
 }
 
 // Colours from the site theme (colors.link / colors.linkHover).
-// A print size on an artwork page, shaped like a small button.
-const PRINT_BUTTON = "inline-block rounded-md border border-[var(--color-border)] px-3 py-1 transition-colors"
 const LINK_CLASS ="underline text-[var(--color-link)] hover:text-[var(--color-link-hover)]"
 
 export const Content = ({title, description, image, images = [], tabs, store, prints = [], availability}:ContentProps) => {
@@ -64,6 +62,12 @@ export const Content = ({title, description, image, images = [], tabs, store, pr
                         </div>
                     </div>
                     <Typography level={"p"} value={description}></Typography>
+                    {/* The original can't be bought or inquired about (prints may still be). */}
+                    {!originalAvailable && availability?.status !== "available" && (
+                        <Typography secondary level={"p"} value={labels.originalUnavailable ?? "Original currently unavailable"} />
+                    )}
+                    {/* Prints button (and "original available, inquire"), under the description. */}
+                    {forSaleText && <div className={"mt-5"}>{forSaleText}</div>}
                     {availability && <AvailabilityBox title={title} availability={availability} />}
                     {/* Sites where every item can be inquired about (e.g. events to book), unless the box above already offers it. */}
                     {theme.itemInquiry && availability?.status !== "available" && (
@@ -78,7 +82,7 @@ export const Content = ({title, description, image, images = [], tabs, store, pr
                     )}
                     <Spacer height={"20px"}></Spacer>
                     <div>
-                        <TabbedContent tabs={tabs} header={forSaleText}></TabbedContent>
+                        <TabbedContent tabs={tabs}></TabbedContent>
                     </div>
                 </div>
             </div>
@@ -116,43 +120,25 @@ function AvailabilityBox({title, availability}: { title: string; availability: A
 }
 
 /**
- * This item is available in prints
- *   • Mount Pleasant | Archival Limited Edition 24 x 36 15 copies   (links to the print's page)
+ * [Prints]   (one button: to this painting's first print on sale; its page lists every size)
  * This item is also available for original, inquire
  */
 function ForSaleText({title, prints, originalAvailable}: { title: string; prints: PrintLink[]; originalAvailable: boolean }) {
     const { labels } = useSite()
-    const limited = labels.limited ?? "Limited"
-    const sold = labels.sold ?? "Sold"
+    // Prefer a print that can be bought now, then one coming soon, then any (sold out).
+    const target = prints.find((p) => !p.soldOut && !p.comingSoon) ?? prints.find((p) => !p.soldOut) ?? prints[0]
     return (
         // Same size as the tab text below it (rich-text paragraphs), without their bottom margin.
         <div className={`space-y-3 ${getRichFontStyles("p").replace("mb-5", "")}`}>
-            {prints.length > 0 && (
-                <div>
-                    <p>{labels.availableInPrints ?? "This item is available in prints"}</p>
-                    {/* One button per print: its size, "(Limited)" for a limited edition, and
-                        greyed out with "Sold" once it has sold out. */}
-                    <div className={"mt-2 flex flex-wrap gap-2"}>
-                        {prints.map((print) => {
-                            const label = `${print.sizeLabel}${print.editionSize ? ` (${limited})` : ""}${print.comingSoon ? ` · ${labels.comingSoon ?? "Coming soon"}` : ""}`
-                            return print.soldOut ? (
-                                <span key={print.slug} aria-disabled={"true"} className={`${PRINT_BUTTON} cursor-not-allowed opacity-50`}>
-                                    {label} {sold}
-                                </span>
-                            ) : (
-                                <Link
-                                    key={print.slug}
-                                    to={"/prints/$slug"}
-                                    params={{ slug: print.slug }}
-                                    aria-label={`${title} | ${print.title} ${label}`}
-                                    className={`${PRINT_BUTTON} hover:bg-[var(--color-button-bg)] hover:text-[var(--color-button-text)]`}
-                                >
-                                    {label}
-                                </Link>
-                            )
-                        })}
-                    </div>
-                </div>
+            {target && (
+                <Link
+                    to={"/prints/$slug"}
+                    params={{ slug: target.slug }}
+                    aria-label={`${title}: ${labels.prints ?? "Prints"}`}
+                    className={"inline-flex h-12 items-center justify-center rounded-md border-2 border-[color:var(--color-text)] bg-[color:var(--color-surface)] px-6 font-serif text-[1rem] font-semibold text-[color:var(--color-text)] transition-colors hover:bg-[color:var(--color-text)] hover:text-[color:var(--color-surface)]"}
+                >
+                    {labels.prints ?? "Prints"}
+                </Link>
             )}
             {originalAvailable && (
                 <p>

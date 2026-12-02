@@ -4,6 +4,9 @@ stripe:
   # Local development: let sites without a Stripe key try "Add to store" (nothing is sent
   # to Stripe). Production leaves this off, so it needs a real key.
   offline: true
+  # Local development: after a test checkout, Stripe sends you back to the site running
+  # on your machine (npm run dev), not the live one. Production leaves this unset.
+  return_base_url: "http://localhost:3000"
 admin:
   # Local development only. Production sets APP_ADMIN__API_KEY.
   api_key: "local-dev-admin-key-0123456789abcdef"

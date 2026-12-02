@@ -35,7 +35,7 @@ const Mailing = ({form}: MailingProps) => {
 
     return (
         <div className="w-full">
-        <div className={"min-w-[300px] max-w-[720px] w-full p-4 m-auto"}>
+        <div className={"min-w-[18.75rem] max-w-[45rem] w-full px-4 py-14 md:py-20 m-auto"}>
             <Typography level={"3"} alignment="center" value={mailing.title}></Typography>
             <Typography level={"p"} alignment="center" value={mailing.description}></Typography>
             <Spacer height={"10px"}></Spacer>

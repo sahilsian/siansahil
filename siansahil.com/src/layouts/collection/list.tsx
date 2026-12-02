@@ -19,7 +19,9 @@ const PostWithRouter = withRouter(Post);
 export const List = ({controlMachine, collection, categories, currentCollection}: ListProps) => {
 
     const returnPostCollection = (columns: 3 | 4) => {
-        return <div className={"flex flex-wrap relative z-index-[20] gap-6"}>
+        // A grid, not flex-wrap with calc() widths: fractional widths (very wide screens,
+        // scrollbars) could round a row past 100% and drop the last card to the next line.
+        return <div className={`grid relative z-index-[20] gap-6 grid-cols-1 md:grid-cols-2 ${columns === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
             {collection.map((item) => (
                     <PostWithRouter
                         disabled={controlMachine.state.mode === "LOADING"}
@@ -31,6 +33,7 @@ export const List = ({controlMachine, collection, categories, currentCollection}
                         columns={columns}
                         store={item.store}
                         availability={item.availability}
+                        printSlug={item.printsAvailable ? item.printSlug : undefined}
                     />
                 ))}
         </div>;
@@ -53,7 +56,7 @@ export const List = ({controlMachine, collection, categories, currentCollection}
         <Control categories={categories} currentCollection={currentCollection} controlMachine={controlMachine}>
             <div key={controlMachine.state.view}>
                 {collection.length === 0 && (
-                    <div className={"min-h-[420px]"}>
+                    <div className={"min-h-[26.25rem]"}>
                         <NoResults />
                     </div>
                 )}

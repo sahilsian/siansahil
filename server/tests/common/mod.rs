@@ -45,6 +45,42 @@ pub struct TestApp {
     pub r2_server: MockServer,
     /// Stands in for Stripe. The `acme` site has a Stripe key; other sites do not.
     pub stripe_server: MockServer,
+    /// This test's database, dropped when the test ends (see `Drop`).
+    db_settings: DatabaseSettings,
+}
+
+/// Each test's database is thrown away when the test finishes (pass or fail), so they
+/// don't pile up in the local Postgres. Set `KEEP_TEST_DB=1` to keep them for debugging.
+impl Drop for TestApp {
+    fn drop(&mut self) {
+        if std::env::var("KEEP_TEST_DB").is_ok() {
+            return;
+        }
+        let name = self.db_settings.database_name.clone();
+        let maintenance = maintenance_settings(&self.db_settings);
+        // Drop runs inside the test's async runtime; do the async cleanup on its own thread.
+        let _ = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("cleanup runtime");
+            runtime.block_on(async move {
+                use sqlx::Connection;
+                if let Ok(mut conn) = sqlx::PgConnection::connect_with(&maintenance.connect_options()).await {
+                    // FORCE ends the test server's still-open connections to it.
+                    let _ = conn.execute(format!(r#"DROP DATABASE IF EXISTS "{name}" WITH (FORCE);"#).as_str()).await;
+                }
+            });
+        })
+        .join();
+    }
+}
+
+/// The server-wide `postgres` database, used to create and drop test databases.
+fn maintenance_settings(config: &DatabaseSettings) -> DatabaseSettings {
+    DatabaseSettings {
+        database_name: "postgres".to_string(),
+        username: "postgres".to_string(),
+        password: Secret::new("password".to_string()),
+        ..config.clone()
+    }
 }
 
 static TRACING: LazyLock<()> = LazyLock::new(|| {
@@ -101,6 +137,8 @@ async fn spawn(migrations: MigrationStatus, use_r2: bool) -> TestApp {
     config.stripe.api_base = stripe_server.uri();
     // Tests exercise the real Stripe calls, so test mode is off even though local.yaml turns it on.
     config.stripe.offline = false;
+    // Buyers return to each site's own address in tests (local.yaml points them at localhost).
+    config.stripe.return_base_url = None;
     config.stripe.secret_keys.insert("acme".into(), Secret::new("sk_test_acme".into()));
     config.stripe.webhook_secrets.insert("acme".into(), Secret::new(STRIPE_WEBHOOK_SECRET.into()));
 
@@ -118,18 +156,11 @@ async fn spawn(migrations: MigrationStatus, use_r2: bool) -> TestApp {
     .expect("Failed to bind to address");
     let _ = tokio::spawn(server);
 
-    TestApp { address, db_pool, admin_key, email_server, r2_server, stripe_server }
+    TestApp { address, db_pool, admin_key, email_server, r2_server, stripe_server, db_settings: config.database.clone() }
 }
 
 pub async fn configure_database(config: &DatabaseSettings) -> PgPool {
-    let maintenance_settings = DatabaseSettings {
-        database_name: "postgres".to_string(),
-        username: "postgres".to_string(),
-        password: Secret::new("password".to_string()),
-        ..config.clone()
-    };
-
-    let maintenance = PgPoolOptions::new().connect_lazy_with(maintenance_settings.connect_options());
+    let maintenance = PgPoolOptions::new().connect_lazy_with(maintenance_settings(config).connect_options());
     maintenance
         .execute(format!(r#"CREATE DATABASE "{}";"#, config.database_name).as_str())
         .await

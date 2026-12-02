@@ -49,7 +49,7 @@ const ListPost =
                     clickable ? "cursor-pointer" : ""
                 }`}
             >
-                <div className={"flex-1 max-w-[150px]"}>
+                <div className={"flex-1 max-w-[9.375rem]"}>
                     <Image image={image} className={'rounded-2xl w-full aspect-square object-cover object-top'} />
                 </div>
                 <div className={"flex-1"}>

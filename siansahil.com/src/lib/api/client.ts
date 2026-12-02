@@ -3,6 +3,7 @@
 // GET {VITE_CONTENT_API_URL}/api/v1/content/{tenantId}/...
 
 import { notFound } from "@tanstack/react-router";
+import type { OrderConfirmation, Survey } from "./types.ts";
 
 function config() {
     const env = (import.meta as any).env;
@@ -51,6 +52,57 @@ export async function contentGet<T>(path: string, query?: Record<string, string 
         );
     }
     return response.json() as Promise<T>;
+}
+
+/**
+ * Start a Stripe checkout for `quantity` copies of a print. Resolves to the checkout
+ * page's url; throws with the server's message (e.g. too many copies) otherwise.
+ */
+export async function startPrintCheckout(slug: string, quantity: number): Promise<string> {
+    const { baseUrl, tenantId } = config();
+    const response = await fetch(
+        `${baseUrl}/api/v1/checkout/${encodeURIComponent(tenantId)}/prints/${encodeURIComponent(slug)}`,
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ quantity }),
+        },
+    );
+    const body = (await response.json().catch(() => ({}))) as { url?: string; message?: string };
+    if (!response.ok || !body.url) {
+        throw new Error(body.message ?? `Checkout failed (${response.status})`);
+    }
+    return body.url;
+}
+
+/** The order confirmation for a finished checkout (`?session_id=` on the thank-you page). */
+export async function getOrderConfirmation(sessionId: string): Promise<OrderConfirmation> {
+    const { baseUrl, tenantId } = config();
+    const response = await fetch(
+        `${baseUrl}/api/v1/checkout/${encodeURIComponent(tenantId)}/sessions/${encodeURIComponent(sessionId)}`,
+        { headers: { Accept: "application/json" } },
+    );
+    if (!response.ok) throw new ContentApiError(response.status, "order_unavailable", `Order lookup failed (${response.status})`);
+    return response.json() as Promise<OrderConfirmation>;
+}
+
+/** "How did you hear about us?" and its answers. */
+export async function getSurvey(): Promise<Survey> {
+    const { baseUrl, tenantId } = config();
+    const response = await fetch(`${baseUrl}/api/v1/survey/${encodeURIComponent(tenantId)}`, { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new ContentApiError(response.status, "survey_unavailable", `Survey failed to load (${response.status})`);
+    return response.json() as Promise<Survey>;
+}
+
+/** Record a survey answer (one per order when `sessionId` is given). Resolves true on success. */
+export async function answerSurvey(source: string, sessionId?: string): Promise<boolean> {
+    const { baseUrl, tenantId } = config();
+    const response = await fetch(`${baseUrl}/api/v1/survey/${encodeURIComponent(tenantId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(sessionId ? { source, sessionId } : { source }),
+    });
+    return response.ok;
 }
 
 /**

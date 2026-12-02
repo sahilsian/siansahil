@@ -15,7 +15,7 @@ use sqlx::PgPool;
 
 use crate::content::{get_document, DocType, DocumentLookup, TenantId, SITE_KEY};
 use crate::dashboard::orders::{address_lines, copies_sold, is_sold_out, record_order, NewOrder};
-use crate::dashboard::prints::{display_name, PrintStripe};
+use crate::dashboard::prints::{display_name, shipping_label, PrintStripe};
 use crate::dashboard::stripe::{verify_webhook_signature, Stripe};
 use crate::email_client::{Email, EmailClient, EmailError};
 use crate::routes::dashboard::DashboardConfig;
@@ -107,9 +107,18 @@ async fn handle_paid_checkout(
         }
         None => "Print (couldn't match it to a print on the site)".to_string(),
     };
-    let Some(order) = NewOrder::from_session(session, print.as_ref().map(|(k, _)| k.clone()), name) else {
+    let Some(mut order) = NewOrder::from_session(session, print.as_ref().map(|(k, _)| k.clone()), name) else {
         return Err(ApiError::BadRequest("Checkout session without an id.".into()));
     };
+    // Which shipping option they chose, by name (so pickup vs delivery is clear).
+    if let Some(rate_id) = order.shipping_rate_id.clone() {
+        let site: Option<(Value,)> = sqlx::query_as("SELECT data FROM documents WHERE tenant_id = $1 AND doc_type = 'site' AND key = $2")
+            .bind(tenant.as_ref())
+            .bind(SITE_KEY)
+            .fetch_optional(&mut *tx)
+            .await?;
+        order.shipping_method = site.and_then(|(site,)| shipping_label(&site, &rate_id));
+    }
     let Some(order_id) = record_order(&mut *tx, tenant, &order).await? else {
         tracing::info!(session = %order.stripe_session_id, "Checkout already recorded");
         return Ok(());
@@ -163,6 +172,7 @@ async fn notify_owner(
     let mut lines = vec![
         format!("You sold a print: {}", order.print_name),
         String::new(),
+        format!("Copies: {}", order.quantity),
         format!("Total paid: {}", money(order.amount_total_cents, &order.currency)),
     ];
     if order.shipping_cents > 0 {
@@ -175,6 +185,9 @@ async fn notify_owner(
     }
     if let Some(phone) = &order.customer_phone {
         lines.push(format!("Phone: {phone}"));
+    }
+    if let Some(method) = &order.shipping_method {
+        lines.push(format!("Delivery: {method}"));
     }
     lines.push(String::new());
     lines.push("Ship to:".into());

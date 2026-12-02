@@ -53,6 +53,52 @@ pub fn is_coming_soon(print: &Value) -> bool {
     print["comingSoon"].as_bool().unwrap_or(false)
 }
 
+/// Most copies one checkout may buy.
+pub const MAX_QUANTITY: i64 = 10;
+
+/// On sale right now: for sale, not sold out, not coming soon, and set up in Stripe.
+pub fn is_live(print: &Value) -> bool {
+    print["forSale"].as_bool().unwrap_or(false)
+        && !print["soldOut"].as_bool().unwrap_or(false)
+        && !is_coming_soon(print)
+        && print["stripe"]["active"].as_bool().unwrap_or(false)
+}
+
+/// How many copies one checkout may buy, given `sold` so far: what's left of a limited
+/// edition, capped at `MAX_QUANTITY`.
+pub fn max_quantity(print: &Value, sold: i64) -> i64 {
+    match print["editionSize"].as_i64() {
+        Some(edition) => (edition - sold).clamp(0, MAX_QUANTITY),
+        None => MAX_QUANTITY,
+    }
+}
+
+/// The size options shown on a print page: every print of the same painting that's for
+/// sale, smallest first, as `{ slug, sizeLabel, priceCents, soldOut, comingSoon }`.
+pub fn size_options<'a>(painting: &str, prints: impl IntoIterator<Item = &'a Value>) -> Vec<Value> {
+    let area = |p: &Value| p["size"]["width"].as_f64().unwrap_or_default() * p["size"]["height"].as_f64().unwrap_or_default();
+    let mut options: Vec<&Value> =
+        prints.into_iter().filter(|p| p["painting"] == painting && p["forSale"].as_bool().unwrap_or(false)).collect();
+    options.sort_by(|a, b| {
+        area(a)
+            .total_cmp(&area(b))
+            .then_with(|| a["priceCents"].as_i64().cmp(&b["priceCents"].as_i64()))
+            .then_with(|| a["slug"].as_str().cmp(&b["slug"].as_str()))
+    });
+    options
+        .into_iter()
+        .map(|p| {
+            json!({
+                "slug": p["slug"],
+                "sizeLabel": size_label(&p["size"]),
+                "priceCents": p["priceCents"],
+                "soldOut": p["soldOut"].as_bool().unwrap_or(false),
+                "comingSoon": is_coming_soon(p),
+            })
+        })
+        .collect()
+}
+
 fn yes() -> bool {
     true
 }
@@ -137,13 +183,17 @@ pub struct PrintStripe {
     pub payment_link_id: Option<String>,
     #[serde(default)]
     pub payment_link_url: Option<String>,
-    /// The price, limit, shipping rate and thank-you page the current payment link was made with.
+    /// The price, limit, shipping rates and thank-you page the current payment link was made with.
     #[serde(default)]
     pub link_price_id: Option<String>,
     #[serde(default)]
     pub link_limit: Option<u32>,
-    #[serde(default)]
+    /// Before shipping options: the one rate a link was made with (read only, so older
+    /// links are remade with the site's options).
+    #[serde(default, skip_serializing)]
     pub link_shipping_rate: Option<String>,
+    #[serde(default)]
+    pub link_shipping_rates: Vec<String>,
     #[serde(default)]
     pub link_success_url: Option<String>,
     /// The product and payment link are live.
@@ -169,8 +219,8 @@ pub struct Wanted<'a> {
     pub currency: &'a str,
     pub limit: Option<u32>,
     pub shipping_countries: &'a [String],
-    /// The site's flat shipping charge (a Stripe shipping rate), if it has one.
-    pub shipping_rate: Option<&'a str>,
+    /// The site's shipping options (Stripe shipping rates), in the order buyers see them.
+    pub shipping_rates: &'a [String],
     /// Where buyers land after paying (the site's thank-you page).
     pub success_url: Option<&'a str>,
     pub tenant: &'a str,
@@ -186,9 +236,9 @@ pub async fn sync(account: &StripeAccount<'_>, state: &mut PrintStripe, wanted: 
     if stale(&state.product_id) || stale(&state.payment_link_id) {
         *state = PrintStripe::default();
     }
-    if let Some(rate) = wanted.and_then(|w| w.shipping_rate).filter(|r| account.is_stale_id(r)) {
+    if let Some(rate) = wanted.and_then(|w| w.shipping_rates.iter().find(|r| account.is_stale_id(r))) {
         return Err(StripeError(format!(
-            "the shipping charge ({rate}) was set up in test mode. Save the shipping charge again so it's created in Stripe"
+            "a shipping option ({rate}) was set up in test mode. Save the shipping options again so they're created in Stripe"
         )));
     }
     let Some(w) = wanted else {
@@ -237,7 +287,7 @@ pub async fn sync(account: &StripeAccount<'_>, state: &mut PrintStripe, wanted: 
     let link_current = state.payment_link_id.is_some()
         && state.link_price_id == state.price_id
         && state.link_limit == w.limit
-        && state.link_shipping_rate.as_deref() == w.shipping_rate
+        && state.link_shipping_rates.as_slice() == w.shipping_rates
         && state.link_success_url.as_deref() == w.success_url;
     if link_current {
         if !state.active {
@@ -255,7 +305,7 @@ pub async fn sync(account: &StripeAccount<'_>, state: &mut PrintStripe, wanted: 
                 price_id: &price,
                 limit: w.limit,
                 shipping_countries: w.shipping_countries,
-                shipping_rate: w.shipping_rate,
+                shipping_rates: w.shipping_rates,
                 success_url: w.success_url,
                 metadata: &metadata,
             })
@@ -264,7 +314,8 @@ pub async fn sync(account: &StripeAccount<'_>, state: &mut PrintStripe, wanted: 
         state.payment_link_url = link.url;
         state.link_price_id = state.price_id.clone();
         state.link_limit = w.limit;
-        state.link_shipping_rate = w.shipping_rate.map(str::to_string);
+        state.link_shipping_rate = None;
+        state.link_shipping_rates = w.shipping_rates.to_vec();
         state.link_success_url = w.success_url.map(str::to_string);
     }
     state.active = true;
@@ -286,8 +337,8 @@ pub fn shipping_countries(site: &Value) -> Vec<String> {
     if configured.is_empty() { vec!["CA".into(), "US".into()] } else { configured }
 }
 
-/// The site's flat shipping charge: `store.shipping` in the site document.
-/// `{ "label": "Shipping", "amountCents": 1500, "stripe": { "rateId", "amountCents", "currency", "label" } }`
+/// One shipping option buyers choose from at checkout (`store.shippingOptions[]` in the
+/// site document): `{ "label": "Canadian shipping", "amountCents": 2000, "stripe": { "rateId", ... } }`.
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Shipping {
@@ -308,15 +359,37 @@ pub struct ShippingRate {
     pub currency: String,
 }
 
-pub fn shipping_of(site: &Value) -> Option<Shipping> {
-    serde_json::from_value(site["store"]["shipping"].clone()).ok()
+/// Most shipping options Stripe shows at checkout.
+pub const MAX_SHIPPING_OPTIONS: usize = 5;
+
+/// The site's shipping options, in order: `store.shippingOptions`, else the single
+/// `store.shipping` charge sites had before options.
+pub fn shipping_options(site: &Value) -> Vec<Shipping> {
+    match site["store"]["shippingOptions"].as_array() {
+        Some(list) => list.iter().filter_map(|o| serde_json::from_value(o.clone()).ok()).collect(),
+        None => serde_json::from_value(site["store"]["shipping"].clone()).ok().into_iter().collect(),
+    }
 }
 
-/// The thank-you page buyers land on after paying (Stripe fills in the session id).
-pub fn success_url(site: &Value) -> Option<String> {
-    let base = site["url"].as_str()?.trim().trim_end_matches('/');
-    (base.starts_with("https://") || base.starts_with("http://"))
-        .then(|| format!("{base}/order-complete?session_id={{CHECKOUT_SESSION_ID}}"))
+/// The Stripe rate ids of the site's options in `currency`, in order.
+pub fn shipping_rate_ids(site: &Value, currency: &str) -> Vec<String> {
+    shipping_options(site)
+        .into_iter()
+        .filter_map(|o| o.stripe)
+        .filter(|r| r.currency == currency)
+        .map(|r| r.rate_id)
+        .collect()
+}
+
+/// The name of the shipping option a Stripe rate id belongs to (e.g. "Local pickup").
+pub fn shipping_label(site: &Value, rate_id: &str) -> Option<String> {
+    shipping_options(site).into_iter().find(|o| o.stripe.as_ref().is_some_and(|r| r.rate_id == rate_id)).map(|o| o.label)
+}
+
+/// The thank-you page buyers land on after paying (Stripe fills in the session id), on the
+/// site at `base` (see `Stripe::return_base_url`).
+pub fn success_url(base: &str) -> String {
+    format!("{}/order-complete?session_id={{CHECKOUT_SESSION_ID}}", base.trim_end_matches('/'))
 }
 
 /// The public view of a print: no Stripe ids, plus a summary of its painting.
@@ -326,12 +399,10 @@ pub fn public_print(print: &Value, painting: &Value) -> Value {
         map.remove("stripe");
         let sold_out = print["soldOut"].as_bool().unwrap_or(false);
         map.insert("soldOut".into(), json!(sold_out));
-        let coming_soon = is_coming_soon(print);
-        map.insert("comingSoon".into(), json!(coming_soon));
-        let live = print["forSale"].as_bool().unwrap_or(false)
-            && !sold_out
-            && !coming_soon
-            && print["stripe"]["active"].as_bool().unwrap_or(false);
+        map.insert("comingSoon".into(), json!(is_coming_soon(print)));
+        let live = is_live(print);
+        // The print page's Purchase button (POST /api/v1/checkout/...) needs this.
+        map.insert("purchasable".into(), json!(live));
         match print["stripe"]["paymentLinkUrl"].as_str().filter(|_| live) {
             Some(url) => map.insert("buyUrl".into(), json!(url)),
             None => map.remove("buyUrl"),
@@ -425,7 +496,7 @@ mod tests {
         let countries = vec!["CA".to_string()];
         let wanted = Wanted {
             name: "MP | A 8 x 10", image: None, price_cents: 3000, currency: "cad", limit: Some(15),
-            shipping_countries: &countries, shipping_rate: None, success_url: None, tenant: "acme", slug: "x",
+            shipping_countries: &countries, shipping_rates: &[], success_url: None, tenant: "acme", slug: "x",
         };
         let mut state = PrintStripe::default();
         sync(&account, &mut state, Some(&wanted)).await.unwrap();
@@ -440,10 +511,11 @@ mod tests {
 
         // A new shipping rate means a new payment link too.
         let before = state.payment_link_id.clone();
-        let shipped = Wanted { shipping_rate: Some("shr_1"), ..dearer };
+        let rates = vec!["shr_1".to_string(), "shr_2".to_string()];
+        let shipped = Wanted { shipping_rates: &rates, ..dearer };
         sync(&account, &mut state, Some(&shipped)).await.unwrap();
         assert_ne!(state.payment_link_id, before);
-        assert_eq!(state.link_shipping_rate.as_deref(), Some("shr_1"));
+        assert_eq!(state.link_shipping_rates, rates);
 
         sync(&account, &mut state, None).await.unwrap();
         assert!(!state.active);
@@ -470,6 +542,7 @@ mod tests {
         print["stripe"] = json!({ "paymentLinkUrl": "https://buy.stripe.com/x", "active": true });
         let public = public_print(&print, &painting);
         assert_eq!(public["comingSoon"], true);
+        assert_eq!(public["purchasable"], false);
         assert!(public.get("buyUrl").is_none());
 
         // Switched off: the drop is live.
@@ -479,11 +552,43 @@ mod tests {
     }
 
     #[test]
+    fn quantity_is_capped_by_copies_left() {
+        let limited = json!({ "editionSize": 15 });
+        assert_eq!(max_quantity(&limited, 0), MAX_QUANTITY);
+        assert_eq!(max_quantity(&limited, 12), 3);
+        assert_eq!(max_quantity(&limited, 15), 0);
+        assert_eq!(max_quantity(&json!({}), 500), MAX_QUANTITY);
+    }
+
+    #[test]
+    fn size_options_list_the_paintings_prints_smallest_first() {
+        let print = |slug: &str, painting: &str, w: f64, h: f64, for_sale: bool| {
+            json!({ "slug": slug, "painting": painting, "size": { "width": w, "height": h }, "priceCents": 100, "forSale": for_sale })
+        };
+        let prints = [
+            print("big", "mp", 24.0, 36.0, true),
+            print("small", "mp", 8.0, 10.0, true),
+            print("hidden", "mp", 12.0, 16.0, false),
+            print("other", "girl", 5.0, 5.0, true),
+        ];
+        let options = size_options("mp", prints.iter());
+        let slugs: Vec<&str> = options.iter().map(|o| o["slug"].as_str().unwrap()).collect();
+        assert_eq!(slugs, ["small", "big"]);
+        assert_eq!(options[0]["sizeLabel"], "8 x 10");
+    }
+
+    #[test]
     fn success_url_points_at_the_sites_thank_you_page() {
-        assert_eq!(
-            success_url(&json!({ "url": "https://siansahil.com/" })).as_deref(),
-            Some("https://siansahil.com/order-complete?session_id={CHECKOUT_SESSION_ID}")
-        );
-        assert_eq!(success_url(&json!({})), None);
+        assert_eq!(success_url("https://siansahil.com/"), "https://siansahil.com/order-complete?session_id={CHECKOUT_SESSION_ID}");
+    }
+
+    #[test]
+    fn buyers_return_to_the_site_or_to_the_local_one() {
+        use crate::config::StripeSettings;
+        let site = json!({ "url": "https://siansahil.com/" });
+        assert_eq!(super::super::stripe::Stripe::new(&StripeSettings::default()).return_base_url(&site).as_deref(), Some("https://siansahil.com"));
+        assert_eq!(super::super::stripe::Stripe::new(&StripeSettings::default()).return_base_url(&json!({})), None);
+        let local = StripeSettings { return_base_url: Some("http://localhost:3000/".into()), ..Default::default() };
+        assert_eq!(super::super::stripe::Stripe::new(&local).return_base_url(&site).as_deref(), Some("http://localhost:3000"));
     }
 }

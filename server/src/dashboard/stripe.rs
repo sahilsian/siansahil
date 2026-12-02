@@ -17,6 +17,7 @@ pub struct Stripe {
     keys: HashMap<String, Secret<String>>,
     webhook_secrets: HashMap<String, Secret<String>>,
     offline: bool,
+    return_base_url: Option<String>,
 }
 
 #[derive(Debug)]
@@ -54,7 +55,22 @@ impl Stripe {
             keys: by_site(&settings.secret_keys),
             webhook_secrets: by_site(&settings.webhook_secrets),
             offline: settings.offline,
+            return_base_url: settings
+                .return_base_url
+                .as_deref()
+                .map(|u| u.trim().trim_end_matches('/').to_string())
+                .filter(|u| u.starts_with("http://") || u.starts_with("https://")),
         }
+    }
+
+    /// Where Stripe sends a site's buyers back to (no trailing slash): the configured
+    /// `return_base_url` (local development), else the site document's `url`.
+    pub fn return_base_url(&self, site: &Value) -> Option<String> {
+        if let Some(base) = &self.return_base_url {
+            return Some(base.clone());
+        }
+        let base = site["url"].as_str()?.trim().trim_end_matches('/');
+        (base.starts_with("https://") || base.starts_with("http://")).then(|| base.to_string())
     }
 
     /// The signing secret of this site's Stripe webhook endpoint, if set.
@@ -90,6 +106,11 @@ pub fn is_placeholder_id(id: &str) -> bool {
 }
 
 impl StripeAccount<'_> {
+    /// See `Stripe::return_base_url`.
+    pub fn return_base_url(&self, site: &Value) -> Option<String> {
+        self.stripe.return_base_url(site)
+    }
+
     /// True for the local test-mode stand-in (no key: nothing is sent to Stripe).
     pub fn is_offline(&self) -> bool {
         self.key.is_none()
@@ -115,6 +136,35 @@ impl StripeAccount<'_> {
         let body: Value = response.json().await.unwrap_or(Value::Null);
         if status.is_success() {
             Ok(body)
+        } else {
+            let message = body["error"]["message"].as_str().unwrap_or("request refused");
+            Err(StripeError(format!("Stripe said ({status}): {message}")))
+        }
+    }
+
+    /// A finished (or abandoned) checkout, as Stripe has it: the order confirmation page
+    /// reads it. `None` in local test mode or when Stripe has no such session.
+    pub async fn get_checkout_session(&self, session_id: &str) -> Result<Option<Value>, StripeError> {
+        let Some(key) = self.key else { return Ok(None) };
+        // Session ids are cs_test_… / cs_live_…: letters, digits and underscores only.
+        if !session_id.starts_with("cs_") || !session_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return Ok(None);
+        }
+        let response = self
+            .stripe
+            .http
+            .get(format!("{}/v1/checkout/sessions/{session_id}", self.stripe.api_base))
+            .bearer_auth(key.expose_secret().trim())
+            .send()
+            .await
+            .map_err(|e| StripeError(format!("couldn't reach Stripe: {e}")))?;
+        let status = response.status();
+        if status == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        let body: Value = response.json().await.unwrap_or(Value::Null);
+        if status.is_success() {
+            Ok(Some(body))
         } else {
             let message = body["error"]["message"].as_str().unwrap_or("request refused");
             Err(StripeError(format!("Stripe said ({status}): {message}")))
@@ -222,7 +272,7 @@ impl StripeAccount<'_> {
     }
 
     /// A Stripe-hosted checkout page for one copy of `price_id`, collecting a shipping
-    /// address (and charging `shipping_rate`, if any). `limit` stops sales after that
+    /// address (and offering `shipping_rates`, if any). `limit` stops sales after that
     /// many purchases (limited editions). After paying, buyers are sent to `success_url`.
     /// In local test mode there's no real page, so the url is `None`.
     pub async fn create_payment_link(&self, link: &NewPaymentLink<'_>) -> Result<PaymentLink, StripeError> {
@@ -236,8 +286,8 @@ impl StripeAccount<'_> {
         for (i, country) in link.shipping_countries.iter().enumerate() {
             form.push((format!("shipping_address_collection[allowed_countries][{i}]"), country.clone()));
         }
-        if let Some(rate) = link.shipping_rate {
-            form.push(("shipping_options[0][shipping_rate]".to_string(), rate.to_string()));
+        for (i, rate) in link.shipping_rates.iter().enumerate() {
+            form.push((format!("shipping_options[{i}][shipping_rate]"), rate.clone()));
         }
         if let Some(limit) = link.limit {
             form.push(("restrictions[completed_sessions][limit]".to_string(), limit.to_string()));
@@ -255,6 +305,62 @@ impl StripeAccount<'_> {
         Ok(PaymentLink { id: id.to_string(), url: link["url"].as_str().map(str::to_string) })
     }
 
+    /// A one-off Stripe-hosted checkout for `quantity` copies of `price_id` (the print
+    /// page's Purchase button). Returns the checkout page's url; `None` in local test mode.
+    pub async fn create_checkout_session(&self, checkout: &NewCheckout<'_>) -> Result<Option<String>, StripeError> {
+        if self.key.is_none() {
+            return Ok(None);
+        }
+        match self.post_checkout_session(checkout, true).await {
+            // Branding is cosmetic: if Stripe refuses it (e.g. an icon it can't fetch),
+            // still let the buyer pay, on the account's default look.
+            Err(e) if checkout.branding.is_some() && e.0.contains("branding") => {
+                tracing::warn!(error = %e, "Stripe refused the checkout branding; using the default look");
+                self.post_checkout_session(checkout, false).await
+            }
+            other => other,
+        }
+    }
+
+    async fn post_checkout_session(&self, checkout: &NewCheckout<'_>, with_branding: bool) -> Result<Option<String>, StripeError> {
+        let mut form = vec![
+            ("mode".to_string(), "payment".to_string()),
+            ("line_items[0][price]".to_string(), checkout.price_id.to_string()),
+            ("line_items[0][quantity]".to_string(), checkout.quantity.to_string()),
+            ("success_url".to_string(), checkout.success_url.to_string()),
+            ("cancel_url".to_string(), checkout.cancel_url.to_string()),
+            ("metadata[quantity]".to_string(), checkout.quantity.to_string()),
+        ];
+        for (i, country) in checkout.shipping_countries.iter().enumerate() {
+            form.push((format!("shipping_address_collection[allowed_countries][{i}]"), country.clone()));
+        }
+        for (i, rate) in checkout.shipping_rates.iter().enumerate() {
+            form.push((format!("shipping_options[{i}][shipping_rate]"), rate.clone()));
+        }
+        for (k, v) in checkout.metadata {
+            form.push((format!("metadata[{k}]"), v.to_string()));
+        }
+        if let (true, Some(b)) = (with_branding, checkout.branding) {
+            let mut set = |k: &str, v: &str| form.push((format!("branding_settings[{k}]"), v.to_string()));
+            set("background_color", &b.background_color);
+            set("button_color", &b.button_color);
+            set("border_style", b.border_style);
+            set("font_family", b.font_family);
+            if let Some(name) = &b.display_name {
+                set("display_name", name);
+            }
+            if let Some(icon) = &b.icon_url {
+                form.push(("branding_settings[icon][type]".to_string(), "url".to_string()));
+                form.push(("branding_settings[icon][url]".to_string(), icon.clone()));
+            }
+        }
+        let session = self.post("/v1/checkout/sessions", &form).await?;
+        session["url"]
+            .as_str()
+            .map(|url| Some(url.to_string()))
+            .ok_or_else(|| StripeError("Stripe returned no checkout url".into()))
+    }
+
     /// Turn a payment link off (its page stops taking orders) or back on.
     pub async fn set_payment_link_active(&self, link_id: &str, active: bool) -> Result<(), StripeError> {
         if self.key.is_none() {
@@ -270,9 +376,42 @@ pub struct NewPaymentLink<'a> {
     pub price_id: &'a str,
     pub limit: Option<u32>,
     pub shipping_countries: &'a [String],
-    pub shipping_rate: Option<&'a str>,
+    /// Shipping options offered at checkout, in order (none = no shipping charge).
+    pub shipping_rates: &'a [String],
     pub success_url: Option<&'a str>,
     pub metadata: &'a [(&'a str, &'a str)],
+}
+
+/// What a one-off checkout sells and where buyers go afterwards.
+pub struct NewCheckout<'a> {
+    pub price_id: &'a str,
+    pub quantity: u32,
+    pub shipping_countries: &'a [String],
+    /// Shipping options offered at checkout, in order (none = no shipping charge).
+    pub shipping_rates: &'a [String],
+    pub success_url: &'a str,
+    /// Back to the print page if the buyer leaves checkout.
+    pub cancel_url: &'a str,
+    pub metadata: &'a [(&'a str, &'a str)],
+    /// The site's look on Stripe's checkout page (`None` = the account's default).
+    pub branding: Option<&'a CheckoutBranding>,
+}
+
+/// Checkout page look (Stripe's `branding_settings`), taken from the site's theme.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckoutBranding {
+    /// `#RRGGBB`
+    pub background_color: String,
+    /// `#RRGGBB`: the Pay button.
+    pub button_color: String,
+    /// `rounded`, `rectangular` or `pill`.
+    pub border_style: &'static str,
+    /// One of Stripe's font names, e.g. `lora`.
+    pub font_family: &'static str,
+    /// Shown at the top of the page instead of the Stripe account's name.
+    pub display_name: Option<String>,
+    /// A square image (absolute https url).
+    pub icon_url: Option<String>,
 }
 
 pub struct PaymentLink {

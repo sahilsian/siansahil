@@ -22,7 +22,7 @@ export const MobileMenu = ({menuItems}:MobileMenuProps) => {
 
     return (
         <div className={''}>
-            <div className={"absolute top-[10px] right-[20px] z-20 lg:hidden flex hover:cursor-pointer "}>
+            <div className={"absolute top-[0.625rem] right-[1.25rem] z-20 lg:hidden flex hover:cursor-pointer "}>
                 <div onClick={toggleMobileMenu} style={ isMobileMenu ? { display: 'flex' } : {  display: 'none'} }>
                     <XIcon />
                 </div>

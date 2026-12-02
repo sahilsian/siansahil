@@ -13,6 +13,8 @@ pub struct NewOrder {
     pub stripe_session_id: String,
     pub print_slug: Option<String>,
     pub print_name: String,
+    /// Copies bought (the checkout's `metadata.quantity`; payment links sell one).
+    pub quantity: i32,
     pub amount_total_cents: i64,
     pub shipping_cents: i64,
     pub currency: String,
@@ -20,6 +22,10 @@ pub struct NewOrder {
     pub customer_email: Option<String>,
     pub customer_phone: Option<String>,
     pub shipping_address: Option<Value>,
+    /// The Stripe shipping rate the buyer chose (`shipping_cost.shipping_rate`).
+    pub shipping_rate_id: Option<String>,
+    /// That option's name, e.g. "Free local pickup" (filled in from the site's options).
+    pub shipping_method: Option<String>,
 }
 
 impl NewOrder {
@@ -42,10 +48,12 @@ impl NewOrder {
             }
             out
         });
+        let quantity = session["metadata"]["quantity"].as_str().and_then(|q| q.parse::<i32>().ok()).filter(|q| *q > 0).unwrap_or(1);
         Some(Self {
             stripe_session_id: id,
             print_slug,
             print_name,
+            quantity,
             amount_total_cents: session["amount_total"].as_i64().unwrap_or(0),
             shipping_cents: session["total_details"]["amount_shipping"].as_i64().unwrap_or(0),
             currency: session["currency"].as_str().unwrap_or("cad").to_lowercase(),
@@ -53,6 +61,8 @@ impl NewOrder {
             customer_email: text(&customer["email"]),
             customer_phone: text(&customer["phone"]),
             shipping_address: address,
+            shipping_rate_id: text(&session["shipping_cost"]["shipping_rate"]),
+            shipping_method: None,
         })
     }
 }
@@ -66,8 +76,9 @@ pub async fn record_order(
 ) -> Result<Option<Uuid>, sqlx::Error> {
     let row: Option<(Uuid,)> = sqlx::query_as(
         "INSERT INTO print_orders (id, tenant_id, stripe_session_id, print_slug, print_name, amount_total_cents,
-             shipping_cents, currency, customer_name, customer_email, customer_phone, shipping_address)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+             shipping_cents, currency, customer_name, customer_email, customer_phone, shipping_address, quantity,
+             shipping_method)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
          ON CONFLICT (stripe_session_id) DO NOTHING
          RETURNING id",
     )
@@ -83,6 +94,8 @@ pub async fn record_order(
     .bind(&order.customer_email)
     .bind(&order.customer_phone)
     .bind(&order.shipping_address)
+    .bind(order.quantity)
+    .bind(&order.shipping_method)
     .fetch_optional(executor)
     .await?;
     Ok(row.map(|(id,)| id))
@@ -90,7 +103,8 @@ pub async fn record_order(
 
 /// Copies of a print sold so far.
 pub async fn copies_sold(executor: impl PgExecutor<'_>, tenant: &TenantId, print_slug: &str) -> Result<i64, sqlx::Error> {
-    let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM print_orders WHERE tenant_id = $1 AND print_slug = $2")
+    let (n,): (i64,) =
+        sqlx::query_as("SELECT COALESCE(SUM(quantity), 0)::BIGINT FROM print_orders WHERE tenant_id = $1 AND print_slug = $2")
         .bind(tenant.as_ref())
         .bind(print_slug)
         .fetch_one(executor)
@@ -108,8 +122,10 @@ struct OrderRow {
     id: Uuid,
     print_slug: Option<String>,
     print_name: String,
+    quantity: i32,
     amount_total_cents: i64,
     shipping_cents: i64,
+    shipping_method: Option<String>,
     currency: String,
     customer_name: Option<String>,
     customer_email: Option<String>,
@@ -122,7 +138,7 @@ struct OrderRow {
 /// A site's orders, newest first, as the dashboard shows them.
 pub async fn list_orders(pool: &PgPool, tenant: &TenantId) -> Result<Vec<Value>, sqlx::Error> {
     let rows: Vec<OrderRow> = sqlx::query_as(
-        "SELECT id, print_slug, print_name, amount_total_cents, shipping_cents, currency, customer_name,
+        "SELECT id, print_slug, print_name, quantity, amount_total_cents, shipping_cents, shipping_method, currency, customer_name,
                 customer_email, customer_phone, shipping_address, created_at, shipped_at
          FROM print_orders WHERE tenant_id = $1 ORDER BY created_at DESC",
     )
@@ -136,8 +152,10 @@ pub async fn list_orders(pool: &PgPool, tenant: &TenantId) -> Result<Vec<Value>,
                 "id": r.id,
                 "printSlug": r.print_slug,
                 "printName": r.print_name,
+                "quantity": r.quantity,
                 "amountTotalCents": r.amount_total_cents,
                 "shippingCents": r.shipping_cents,
+                "shippingMethod": r.shipping_method,
                 "currency": r.currency.to_uppercase(),
                 "customerName": r.customer_name,
                 "customerEmail": r.customer_email,
@@ -188,6 +206,7 @@ mod tests {
                 "line1": "1 Main St", "line2": null, "city": "Vancouver", "state": "BC", "postal_code": "V5V 1A1", "country": "CA" } } }
         });
         let order = NewOrder::from_session(&new_shape, Some("p".into()), "P".into()).unwrap();
+        assert_eq!(order.quantity, 1, "payment links sell one copy");
         assert_eq!(order.amount_total_cents, 19500);
         assert_eq!(order.shipping_cents, 1500);
         assert_eq!(order.currency, "cad");
@@ -199,6 +218,9 @@ mod tests {
         let order = NewOrder::from_session(&old_shape, None, "P".into()).unwrap();
         assert_eq!(order.customer_name.as_deref(), Some("Bo"));
         assert_eq!(order.shipping_address.unwrap()["line1"], "2 Elm");
+
+        let several = json!({ "id": "cs_3", "metadata": { "print": "p", "quantity": "3" } });
+        assert_eq!(NewOrder::from_session(&several, None, "P".into()).unwrap().quantity, 3);
     }
 
     #[test]

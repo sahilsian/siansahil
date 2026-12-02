@@ -1,27 +1,23 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import PageLayout from "@/layouts/page";
-import { useSite } from "@/contexts/site/siteContext.tsx";
-import { getFontStyles } from "@/components/typography/fonts.ts";
+import Completion from "@/components/completion";
 
-// /order-complete: where Stripe sends buyers after they pay for a print (the payment
-// link's redirect). Stripe emails the receipt; the artist is notified separately.
+// /order-complete?session_id=cs_…: where Stripe sends buyers after they pay for a print.
+// Stripe emails the receipt; the artist is notified separately (server webhook).
 export const Route = createFileRoute('/order-complete')({
+    validateSearch: (search: Record<string, unknown>): { session_id?: string } => ({
+        session_id: typeof search.session_id === "string" && search.session_id.startsWith("cs_") ? search.session_id : undefined,
+    }),
     head: () => ({ meta: [{ title: "Thank you for your order" }, { name: "robots", content: "noindex" }] }),
     component: RouteComponent,
 })
 
 function RouteComponent() {
-    const { labels } = useSite()
+    const { session_id } = Route.useSearch()
+    // No page heading or margin lines: the completion box carries its own "Thank you".
     return (
-        <PageLayout
-            title={labels.orderThanksTitle ?? "Thank you for your order"}
-            description={labels.orderThanksBody ?? "Your payment went through and a receipt is on its way to your email. You'll hear from us when your print ships."}
-        >
-            <p className={getFontStyles("p")}>
-                <Link to={"/prints"} className={"underline text-[var(--color-link)] hover:text-[var(--color-link-hover)]"}>
-                    {labels.prints ?? "Prints"}
-                </Link>
-            </p>
+        <PageLayout plain>
+            <Completion sessionId={session_id} />
         </PageLayout>
     )
 }

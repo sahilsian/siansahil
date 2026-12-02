@@ -20,7 +20,8 @@ const Icon = ({icon, size = "medium"}: IconProps) => {
     }
 
     return (
-        <div className={`${sizeClasses[size]}`}>
+        // The icon fills this box (so small/medium/large actually change its size).
+        <div className={`${sizeClasses[size]} [&>svg]:size-full`}>
             {icon}
         </div>
     );

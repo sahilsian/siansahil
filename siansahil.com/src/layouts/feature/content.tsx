@@ -9,9 +9,9 @@ interface ContentProps {
 }
 export const Content = ({title, description, primary, secondary}:ContentProps) => {
     return (
-        <div className={"flex md:flex-1  min-w-[350px] justify-center items-center"}>
+        <div className={"flex md:flex-1  min-w-[21.875rem] justify-center items-center"}>
             <div className={"w-full lg:px-22 m-auto p-6 "}>
-                <div className={"pb-[10px]"}>
+                <div className={"pb-[0.625rem]"}>
                     <Typography value={title} level={"2"}>
                     </Typography>
                     <Typography value={description} level={"p"}>

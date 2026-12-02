@@ -44,7 +44,7 @@ const Footer = ( {backgroundColor, menuItems, title, description, mailingForm}:F
                 </div>
 
                 <footer className={"flex  px-6 lg:px-22 py-12 gap-x-20 gap-y-4 flex-wrap"}>
-                    <div className={"flex-1 min-w-[300px] "}>
+                    <div className={"flex-1 min-w-[18.75rem] "}>
                         <Typography level={"2"} value={title}></Typography>
                         <Typography level={"p"} value={description}></Typography>
                     </div>
@@ -52,7 +52,7 @@ const Footer = ( {backgroundColor, menuItems, title, description, mailingForm}:F
                     <div className={"w-full flex-2 flex gap-10 justify-between flex-wrap"}>
                         {groupedMenu.map((group) => {
                             return (
-                                <div key={group.category} className={"min-w-[300px] lg:min-w-[0px]"}>
+                                <div key={group.category} className={"min-w-[18.75rem] lg:min-w-[0rem]"}>
                                     <Typography level={"3"} value={group.category}></Typography>
                                     {group.items.map((item) => {
                                         return <div key={item.id} className={"mb-2"}>

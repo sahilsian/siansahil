@@ -17,7 +17,7 @@ const PageBlocks = ({ blocks, colHeight = "auto" }: { blocks: Block[]; colHeight
                     return <Col key={index} block={block} defaultHeight={colHeight} />;
                 case "imageText": {
                     const image = (
-                        <div className={"w-full max-w-[420px] lg:max-w-none lg:flex-1 lg:basis-0 lg:min-w-0"}>
+                        <div className={"w-full max-w-[26.25rem] lg:max-w-none lg:flex-1 lg:basis-0 lg:min-w-0"}>
                             <Image className={"w-full h-auto"} image={block.image}></Image>
                         </div>
                     );
@@ -32,13 +32,13 @@ const PageBlocks = ({ blocks, colHeight = "auto" }: { blocks: Block[]; colHeight
                 }
                 case "faq":
                     return (
-                        <div key={index} className={"max-w-[760px] border-t border-[var(--color-border)]"}>
+                        <div key={index} className={"max-w-[47.5rem] border-t border-[var(--color-border)]"}>
                             {block.items.map(({ question, answer }) => (
                                 // Native <details>: accessible, keyboard-friendly dropdown with no JS state.
                                 <details key={question} className={"group border-b border-[var(--color-border)]"}>
                                     <summary className={"flex items-center justify-between gap-4 py-4 cursor-pointer list-none [&::-webkit-details-marker]:hidden"}>
                                         <span className={getFontStyles("4")}>{question}</span>
-                                        <ChevronDown className={"shrink-0 transition-transform duration-200 group-open:rotate-180"} size={20} aria-hidden />
+                                        <ChevronDown className={"size-5 shrink-0 transition-transform duration-200 group-open:rotate-180"} aria-hidden />
                                     </summary>
                                     <div className={"pb-5"}>
                                         <RichText richText={answer}></RichText>
@@ -49,7 +49,7 @@ const PageBlocks = ({ blocks, colHeight = "auto" }: { blocks: Block[]; colHeight
                     );
                 case "richText":
                     return (
-                        <div key={index} className={"max-w-[760px] flex flex-col gap-4"}>
+                        <div key={index} className={"max-w-[47.5rem] flex flex-col gap-4"}>
                             <RichText richText={block.body}></RichText>
                         </div>
                     );

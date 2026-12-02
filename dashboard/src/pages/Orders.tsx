@@ -28,11 +28,15 @@ function OrderCard({ order, onToggle, busy }: { order: Order; onToggle: (shipped
     <Card>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-medium text-stone-900">{order.printName}</p>
+          <p className="font-medium text-stone-900">
+            {order.printName}
+            {order.quantity > 1 && <span className="ml-2 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700">× {order.quantity}</span>}
+          </p>
           <p className="text-sm text-stone-600">
             {when(order.createdAt)} · {formatMoney(order.amountTotalCents, order.currency)}
             {order.shippingCents > 0 && ` (incl. ${formatMoney(order.shippingCents, order.currency)} shipping)`}
           </p>
+          {order.shippingMethod && <p className="text-sm font-medium text-stone-800">{order.shippingMethod}</p>}
         </div>
         <span
           className={`rounded-full px-2 py-0.5 text-xs font-medium ${shipped ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}`}

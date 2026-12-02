@@ -194,6 +194,8 @@
     "copies": "copies",
     "limitedEdition": "Limited edition of",
     "buy": "Buy",
+    "contactEmail": "sahil@siansahil.com",
+    "orderThanksTitle": "Thank you so much for ordering this print. - Sahil",
     "viewPainting": "View the original painting",
     "noPrints": "No prints are available right now.",
     "originalAvailableNote": "This original is available,"
@@ -215,5 +217,8 @@
       "recipient": "sahilsiantech@gmail.com",
       "fromName": "Portfolio contact form"
     }
+  },
+  "survey": {
+    "question": "How did you hear about me?"
   }
 }

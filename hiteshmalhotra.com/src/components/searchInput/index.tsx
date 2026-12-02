@@ -19,7 +19,7 @@ const SearchInput = ({disabled, showClear, onEnter, onSearch, onClear, handleCha
     return (
         <div className={'flex items-center gap-2 min-w-0'}>
             {/* Text box is the only part that shrinks on narrow screens */}
-            <div className={'relative w-[115px] min-w-0 shrink'}>
+            <div className={'relative w-[7.1875rem] min-w-0 shrink'}>
                 <TextInput disabled={disabled} onEnter={onEnter} placeholder={labels.searchPlaceholder} handleChange={handleChange} value={value}></TextInput>
                 {/* Reset sits just under the box (absolute) so it never takes width in the row */}
                 {showClear && (

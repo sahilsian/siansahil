@@ -11,7 +11,8 @@ use super::{site_for, DashboardConfig, SignedIn};
 use crate::content::{tenant_exists, upsert_document, DocType, DocumentKey, TenantId, SITE_KEY};
 use crate::dashboard::orders::{copies_sold, is_sold_out};
 use crate::dashboard::prints::{
-    build_print, display_name, is_coming_soon, shipping_countries, shipping_of, success_url, sync, PrintInput, PrintStripe, Shipping,
+    build_print, display_name, is_coming_soon, shipping_countries, shipping_options, shipping_rate_ids, success_url, sync,
+    PrintInput, PrintStripe, Shipping, MAX_SHIPPING_OPTIONS,
     ShippingRate, Wanted,
 };
 use crate::dashboard::stripe::Stripe;
@@ -41,7 +42,7 @@ pub async fn list(
         "stripeConfigured": stripe.account(&tenant).is_some(),
         "stripeTestMode": stripe.is_offline_for(&tenant),
         "currency": currency_of(&site_doc).to_uppercase(),
-        "shipping": shipping_of(&site_doc).map(|s| json!({ "label": s.label, "amountCents": s.amount_cents })),
+        "shipping": shipping_options(&site_doc).iter().map(|s| json!({ "label": s.label, "amountCents": s.amount_cents })).collect::<Vec<_>>(),
         // Sales are recorded only when the site's Stripe webhook secret is set.
         "ordersConnected": stripe.webhook_secret(&tenant).is_some(),
     })))
@@ -171,8 +172,8 @@ async fn sync_print(
     // The print's own first image, else the painting's.
     let image = main_image(doc, site_doc).or_else(|| main_image(painting, site_doc));
     let countries = shipping_countries(site_doc);
-    let shipping = shipping_of(site_doc).and_then(|s| s.stripe).filter(|r| r.currency == currency);
-    let success = success_url(site_doc);
+    let shipping = shipping_rate_ids(site_doc, &currency);
+    let success = account.return_base_url(site_doc).map(|base| success_url(&base));
     // Coming soon: shown on the website, but its payment link stays off until the drop.
     let sellable =
         doc["forSale"].as_bool().unwrap_or(false) && !doc["soldOut"].as_bool().unwrap_or(false) && !is_coming_soon(doc);
@@ -183,7 +184,7 @@ async fn sync_print(
         currency: &currency,
         limit: doc["editionSize"].as_u64().map(|n| n as u32),
         shipping_countries: &countries,
-        shipping_rate: shipping.as_ref().map(|r| r.rate_id.as_str()),
+        shipping_rates: &shipping,
         success_url: success.as_deref(),
         tenant: tenant.as_ref(),
         slug,
@@ -268,8 +269,9 @@ pub async fn delete(
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ShippingRequest {
-    /// `null` = no shipping charge at checkout.
-    shipping: Option<ShippingInput>,
+    /// The options buyers choose from at checkout, in order (the first is preselected).
+    /// Empty = no shipping charge.
+    shipping: Vec<ShippingInput>,
 }
 
 #[derive(serde::Deserialize)]
@@ -279,9 +281,10 @@ pub struct ShippingInput {
     amount_cents: i64,
 }
 
-/// PUT /sites/{site}/shipping { shipping: { label, amountCents } | null }
+/// PUT /sites/{site}/shipping { shipping: [{ label, amountCents }, ...] }
 ///   → { shipping, updated, failed: [names], note? }
-/// Sets the site's flat shipping charge, then remakes every print's payment link with it.
+/// Sets the site's shipping options (e.g. Canadian shipping $20, Hand delivery, Free
+/// local pickup), then remakes every print's payment link with them.
 #[tracing::instrument(name = "Save shipping", skip(user, site, body, pool, stripe), fields(user = %user.username, site = %site))]
 pub async fn save_shipping(
     SignedIn(user): SignedIn,
@@ -294,69 +297,73 @@ pub async fn save_shipping(
     if !tenant_exists(&pool, &tenant).await? {
         return Err(ApiError::TenantNotFound);
     }
-    let wanted = match &body.shipping {
-        None => None,
-        Some(input) => {
-            let label = input.label.trim();
-            if label.is_empty() || label.chars().count() > 100 {
-                return Err(ApiError::BadRequest("Give the shipping a name, like \"Shipping\" (up to 100 characters).".into()));
-            }
-            if !(0..=100_000).contains(&input.amount_cents) {
-                return Err(ApiError::BadRequest("Shipping must be between $0 and $1,000.".into()));
-            }
-            Some((label.to_string(), input.amount_cents))
+    if body.shipping.len() > MAX_SHIPPING_OPTIONS {
+        return Err(ApiError::BadRequest(format!("Stripe shows at most {MAX_SHIPPING_OPTIONS} shipping options.")));
+    }
+    let mut wanted: Vec<(String, i64)> = Vec::new();
+    for input in &body.shipping {
+        let label = input.label.trim();
+        if label.is_empty() || label.chars().count() > 100 {
+            return Err(ApiError::BadRequest("Give each shipping option a name, like \"Canadian shipping\" (up to 100 characters).".into()));
         }
-    };
+        if !(0..=100_000).contains(&input.amount_cents) {
+            return Err(ApiError::BadRequest(format!("“{label}” must cost between $0 and $1,000.")));
+        }
+        if wanted.iter().any(|(l, _)| l.eq_ignore_ascii_case(label)) {
+            return Err(ApiError::BadRequest(format!("Two shipping options are both called “{label}”.")));
+        }
+        wanted.push((label.to_string(), input.amount_cents));
+    }
 
     let mut tx = pool.begin().await?;
     let mut site_doc = load(&mut tx, &tenant, "site", SITE_KEY).await?.ok_or(ApiError::TenantNotFound)?;
     let currency = currency_of(&site_doc);
-    let old = shipping_of(&site_doc);
     let account = stripe.account(&tenant);
-    // A rate made up in local test mode doesn't exist in Stripe: treat it as none.
-    let old_rate = old
-        .as_ref()
-        .and_then(|s| s.stripe.clone())
-        .filter(|r| !account.as_ref().is_some_and(|a| a.is_stale_id(&r.rate_id)));
+    // The rates in Stripe now; one made up in local test mode doesn't exist there, so it's none.
+    let old_rates: Vec<ShippingRate> = shipping_options(&site_doc)
+        .into_iter()
+        .filter_map(|s| s.stripe)
+        .filter(|r| !account.as_ref().is_some_and(|a| a.is_stale_id(&r.rate_id)))
+        .collect();
 
-    // A Stripe shipping rate can't be edited: make a new one when the charge changed.
-    let new_shipping = match (&wanted, &account) {
-        (None, _) => None,
-        (Some((label, amount)), account) => {
-            let same = old_rate.as_ref().filter(|r| &r.label == label && r.amount_cents == *amount && r.currency == currency);
-            let rate = match (same, account) {
-                (Some(rate), _) => Some(rate.clone()),
-                (None, Some(account)) => {
-                    let id = account.create_shipping_rate(label, *amount, &currency).await.map_err(|e| ApiError::Upstream(e.to_string()))?;
-                    Some(ShippingRate { rate_id: id, label: label.clone(), amount_cents: *amount, currency: currency.clone() })
-                }
-                (None, None) => None,
-            };
-            Some(Shipping { label: label.clone(), amount_cents: *amount, stripe: rate })
-        }
-    };
-    match &new_shipping {
-        Some(s) => site_doc["store"]["shipping"] = serde_json::to_value(s).expect("shipping serializes"),
-        None => {
-            if let Some(store) = site_doc["store"].as_object_mut() {
-                store.remove("shipping");
+    // A Stripe shipping rate can't be edited: keep one whose name and price are unchanged,
+    // make a new one otherwise.
+    let mut options: Vec<Shipping> = Vec::new();
+    for (label, amount) in &wanted {
+        let same = old_rates.iter().find(|r| &r.label == label && r.amount_cents == *amount && r.currency == currency);
+        let rate = match (same, &account) {
+            (Some(rate), _) => Some(rate.clone()),
+            (None, Some(account)) => {
+                let id = account.create_shipping_rate(label, *amount, &currency).await.map_err(|e| ApiError::Upstream(e.to_string()))?;
+                Some(ShippingRate { rate_id: id, label: label.clone(), amount_cents: *amount, currency: currency.clone() })
             }
-        }
+            (None, None) => None,
+        };
+        options.push(Shipping { label: label.clone(), amount_cents: *amount, stripe: rate });
+    }
+    if site_doc["store"].is_null() {
+        site_doc["store"] = json!({});
+    }
+    if let Some(store) = site_doc["store"].as_object_mut() {
+        store.remove("shipping");
+        store.insert("shippingOptions".into(), serde_json::to_value(&options).expect("shipping serializes"));
     }
     upsert_document(&mut *tx, &tenant, DocType::Site, SITE_KEY, &site_doc).await?;
     tx.commit().await?;
 
-    // Every print's payment link now needs the new shipping option.
+    // Every print's payment link now needs the new options.
     let (updated, failed) = match &account {
         Some(account) => resync_all(&pool, account, &tenant, &site_doc).await?,
         None => (0, Vec::new()),
     };
-    // The old rate is no longer offered anywhere.
-    if let (Some(account), Some(old)) = (&account, &old_rate) {
-        let still_used = new_shipping.as_ref().and_then(|s| s.stripe.as_ref()).is_some_and(|r| r.rate_id == old.rate_id);
-        if !still_used {
-            if let Err(e) = account.set_shipping_rate_active(&old.rate_id, false).await {
-                tracing::warn!(error = %e, "Couldn't archive the old shipping rate");
+    // Rates no longer offered anywhere are archived.
+    if let Some(account) = &account {
+        for old in &old_rates {
+            let still_used = options.iter().filter_map(|o| o.stripe.as_ref()).any(|r| r.rate_id == old.rate_id);
+            if !still_used {
+                if let Err(e) = account.set_shipping_rate_active(&old.rate_id, false).await {
+                    tracing::warn!(error = %e, "Couldn't archive an old shipping rate");
+                }
             }
         }
     }
@@ -368,9 +375,9 @@ pub async fn save_shipping(
     } else {
         None
     };
-    tracing::info!(updated, failed = failed.len(), "Shipping saved");
+    tracing::info!(options = options.len(), updated, failed = failed.len(), "Shipping saved");
     Ok(HttpResponse::Ok().json(json!({
-        "shipping": new_shipping.map(|s| json!({ "label": s.label, "amountCents": s.amount_cents })),
+        "shipping": options.iter().map(|s| json!({ "label": s.label, "amountCents": s.amount_cents })).collect::<Vec<_>>(),
         "updated": updated,
         "failed": failed,
         "note": note,

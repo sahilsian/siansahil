@@ -17,7 +17,8 @@ use crate::content::{
     get_document, list_documents, product_summaries, referenced_documents, tenant_exists, CollectionQuery, DocType,
     DocumentKey, DocumentLookup, TenantId, SITE_KEY,
 };
-use crate::dashboard::prints::{is_coming_soon, public_print, size_label};
+use crate::dashboard::orders::copies_sold;
+use crate::dashboard::prints::{is_coming_soon, max_quantity, public_print, size_label, size_options};
 use crate::routes::error::ApiError;
 
 /// Short shared caching: heads/CDNs reuse a response for a minute and may
@@ -143,7 +144,9 @@ pub async fn list_prints(tenant_id: web::Path<String>, pool: web::Data<PgPool>) 
     Ok(ok(Value::Array(prints)))
 }
 
-/// One print (even if no longer for sale: then it has no `buyUrl`).
+/// One print (even if no longer for sale: then it has no `buyUrl` and isn't `purchasable`),
+/// plus `options` (its painting's prints for sale, by size) and `maxQuantity` (copies
+/// one checkout may buy).
 #[tracing::instrument(name = "Get print", skip(pool))]
 pub async fn get_print(path: web::Path<(String, String)>, pool: web::Data<PgPool>) -> Result<HttpResponse, ApiError> {
     let tenant = parse_tenant(&path.0)?;
@@ -154,7 +157,12 @@ pub async fn get_print(path: web::Path<(String, String)>, pool: web::Data<PgPool
         DocumentLookup::Found(doc) => doc,
         _ => return Err(ApiError::NotFound("print", slug.as_ref().to_string())),
     };
-    Ok(ok(public_print(&print, &painting)))
+    let mut public = public_print(&print, &painting);
+    let siblings = list_documents(&pool, &tenant, DocType::Print).await?;
+    public["options"] = json!(size_options(&painting_slug, siblings.iter()));
+    let sold = copies_sold(pool.get_ref(), &tenant, slug.as_ref()).await?;
+    public["maxQuantity"] = json!(max_quantity(&print, sold));
+    Ok(ok(public))
 }
 
 /// Every collection as `[{ id, title, description }]`, ordered by id (for filter dropdowns).
@@ -185,7 +193,21 @@ pub async fn get_collection(
     let products = list_documents(&pool, &tenant, DocType::Product).await?;
 
     let query = CollectionQuery { search: params.search.as_deref() };
-    collection["products"] = Value::Array(product_summaries(&collection, products, &query));
+    let mut summaries = product_summaries(&collection, products, &query);
+    // Cards show a "Prints available" button for paintings with a print buyers can get
+    // now; `printSlug` is the smallest such print (where the button goes).
+    let prints = list_documents(&pool, &tenant, DocType::Print).await?;
+    for summary in &mut summaries {
+        let slug = summary["slug"].as_str().unwrap_or_default().to_string();
+        let first = size_options(&slug, prints.iter())
+            .into_iter()
+            .find(|o| !o["soldOut"].as_bool().unwrap_or(false) && !o["comingSoon"].as_bool().unwrap_or(false));
+        summary["printsAvailable"] = json!(first.is_some());
+        if let Some(first) = first {
+            summary["printSlug"] = first["slug"].clone();
+        }
+    }
+    collection["products"] = Value::Array(summaries);
     Ok(ok(collection))
 }
 

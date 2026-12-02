@@ -55,7 +55,8 @@ export const Content = ({controlMachine, title, description, categoryKey}:Conten
             </div>
             <div
                 key={`desc-${categoryKey}-${description}`}
-                className={`typewriter-description ${isPageLoaded ? 'animate' : ''} ${animationComplete ? 'complete' : ''}`}
+                // Nudged 2px down so the text sits on the second blue margin line.
+                className={`relative top-[0.125rem] typewriter-description ${isPageLoaded ? 'animate' : ''} ${animationComplete ? 'complete' : ''}`}
             >
                 <Typography level={"p"} value={description}></Typography>
             </div>

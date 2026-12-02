@@ -126,7 +126,9 @@ export const submitForm = createServerFn({ method: "POST" })
             });
 
             if (!response.ok) {
-                throw new Error(`Resend API responded with ${response.status}`);
+                // Resend explains refusals in the body (e.g. an unverified sender domain).
+                const detail = await response.text().catch(() => "");
+                throw new Error(`Resend API responded with ${response.status}: ${detail}`);
             }
 
             const result = await response.json() as { id?: string };
@@ -136,6 +138,8 @@ export const submitForm = createServerFn({ method: "POST" })
                 submission: result,
             };
         } catch (error) {
+            // Logged on the server only; the visitor just sees the site's form error message.
+            console.error(`Form ${data.formId} email to ${recipient} failed:`, error);
             throw new Error('Failed to submit form');
         }
     });

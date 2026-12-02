@@ -9,7 +9,7 @@ interface CategoryInputProps {
 }
 const CategoryInput = ({value, handleChange, disabled, options}:CategoryInputProps) => {
     return (
-        <div className={` ${disabled && "bg-[var(--color-disabled)] text-[var(--color-muted)]"} transition-all w-[90px] px-[6px] py-[4px] border-b-1 border-[var(--color-border)]`}>
+        <div className={` ${disabled && "bg-[var(--color-disabled)] text-[var(--color-muted)]"} transition-all w-[5.625rem] px-[0.375rem] py-[0.25rem] border-b-1 border-[var(--color-border)]`}>
             <DropdownInput className={"w-full truncate outline-none"} value={value} handleChange={handleChange} disabled={disabled} options={options}>
             </DropdownInput>
         </div>

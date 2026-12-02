@@ -10,7 +10,7 @@ export const Content = ({title, description, primary}:ContentProps) => {
     return (
         <div className={"flex flex-1 justify-center items-center"}>
             <div className={"w-full lg:px-22 m-auto p-4 "}>
-                <div className={"pb-[10px]"}>
+                <div className={"pb-[0.625rem]"}>
                     <Typography alignment={"center"} value={title} level={"2"}>
                     </Typography>
                     <Typography alignment={"center"} value={description} level={"p"}>

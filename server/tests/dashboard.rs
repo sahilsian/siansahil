@@ -595,6 +595,16 @@ async fn mount_fake_stripe(app: &TestApp) {
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "id": "ok" })))
         .mount(&app.stripe_server)
         .await;
+    let sessions = counter.clone();
+    Mock::given(method("POST"))
+        .and(path_regex(r"^/v1/checkout/sessions$"))
+        .respond_with(move |_: &wiremock::Request| {
+            let n = sessions.fetch_add(1, Ordering::SeqCst);
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "id": format!("cs_{n}"), "url": format!("https://checkout.stripe.com/c/pay/cs_{n}") }))
+        })
+        .mount(&app.stripe_server)
+        .await;
 }
 
 async fn stripe_calls(app: &TestApp) -> Vec<(String, String)> {
@@ -959,31 +969,209 @@ async fn shipping_and_the_thank_you_page_are_on_every_payment_link() {
     assert!(link.1.contains("https%3A%2F%2Facme.test%2Forder-complete%3Fsession_id%3D%7BCHECKOUT_SESSION_ID%7D"), "{}", link.1);
     assert!(!link.1.contains("shipping_options"), "no shipping charge yet: {}", link.1);
 
-    // Setting shipping makes a Stripe rate and remakes the print's link with it.
-    let (status, saved) = artist.put("/sites/acme/shipping", json!({ "shipping": { "label": "Shipping", "amountCents": 1500 } })).await;
+    // Setting shipping options makes a Stripe rate for each and remakes the print's link with all of them.
+    let options = json!([
+        { "label": "Canadian shipping", "amountCents": 2000 },
+        { "label": "Hand delivery (Lower Mainland)", "amountCents": 4000 },
+        { "label": "Free local pickup", "amountCents": 0 },
+    ]);
+    let (status, saved) = artist.put("/sites/acme/shipping", json!({ "shipping": options })).await;
     assert_eq!(status, StatusCode::OK, "{saved}");
     assert_eq!(saved["updated"], 1);
+    assert_eq!(saved["shipping"], options);
     let calls = stripe_calls(&app).await;
-    let rate = calls.iter().find(|(p, _)| p == "/v1/shipping_rates").unwrap();
-    assert!(rate.1.contains("fixed_amount%5Bamount%5D=1500") && rate.1.contains("display_name=Shipping"), "{}", rate.1);
+    let rates: Vec<&(String, String)> = calls.iter().filter(|(p, _)| p == "/v1/shipping_rates").collect();
+    assert_eq!(rates.len(), 3, "{rates:?}");
+    assert!(rates[0].1.contains("fixed_amount%5Bamount%5D=2000") && rates[0].1.contains("display_name=Canadian+shipping"), "{}", rates[0].1);
+    assert!(rates[2].1.contains("fixed_amount%5Bamount%5D=0"), "{}", rates[2].1);
     let newest_link = calls.iter().filter(|(p, _)| p == "/v1/payment_links").last().unwrap();
-    assert!(newest_link.1.contains("shipping_options%5B0%5D%5Bshipping_rate%5D=shr_"), "{}", newest_link.1);
+    for i in 0..3 {
+        assert!(newest_link.1.contains(&format!("shipping_options%5B{i}%5D%5Bshipping_rate%5D=shr_")), "{}", newest_link.1);
+    }
     let (_, list) = artist.get("/sites/acme/prints").await;
-    assert_eq!(list["shipping"], json!({ "label": "Shipping", "amountCents": 1500 }));
+    assert_eq!(list["shipping"], options);
     assert_ne!(list["prints"][0]["stripe"]["paymentLinkId"], first_link);
 
-    // Saving the same shipping again changes nothing in Stripe.
+    // Saving the same options again changes nothing in Stripe.
     let before = stripe_calls(&app).await.len();
-    artist.put("/sites/acme/shipping", json!({ "shipping": { "label": "Shipping", "amountCents": 1500 } })).await;
+    artist.put("/sites/acme/shipping", json!({ "shipping": options })).await;
     let calls = stripe_calls(&app).await[before..].to_vec();
     assert!(!calls.iter().any(|(p, _)| p == "/v1/shipping_rates" || p == "/v1/payment_links"), "{calls:?}");
 
-    // Bad amounts are refused.
-    let (status, _) = artist.put("/sites/acme/shipping", json!({ "shipping": { "label": "Shipping", "amountCents": -1 } })).await;
+    // Changing one price makes one new rate, archives the old one, and keeps the others.
+    let before = stripe_calls(&app).await.len();
+    let mut cheaper = options.clone();
+    cheaper[1]["amountCents"] = json!(3000);
+    let (status, _) = artist.put("/sites/acme/shipping", json!({ "shipping": cheaper })).await;
+    assert_eq!(status, StatusCode::OK);
+    let calls = stripe_calls(&app).await[before..].to_vec();
+    assert_eq!(calls.iter().filter(|(p, _)| p == "/v1/shipping_rates").count(), 1, "{calls:?}");
+    assert_eq!(calls.iter().filter(|(p, b)| p.starts_with("/v1/shipping_rates/") && b == "active=false").count(), 1, "{calls:?}");
+
+    // Bad amounts, duplicate names and too many options are refused.
+    let (status, _) = artist.put("/sites/acme/shipping", json!({ "shipping": [{ "label": "Shipping", "amountCents": -1 }] })).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+    let twice = json!([{ "label": "Pickup", "amountCents": 0 }, { "label": "pickup", "amountCents": 0 }]);
+    assert_eq!(artist.put("/sites/acme/shipping", json!({ "shipping": twice })).await.0, StatusCode::BAD_REQUEST);
+    let six: Vec<Value> = (0..6).map(|i| json!({ "label": format!("Option {i}"), "amountCents": i })).collect();
+    assert_eq!(artist.put("/sites/acme/shipping", json!({ "shipping": six })).await.0, StatusCode::BAD_REQUEST);
+    // No options = no shipping charge.
+    let (status, saved) = artist.put("/sites/acme/shipping", json!({ "shipping": [] })).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(saved["shipping"], json!([]));
     // Another site's shipping is off limits.
-    let (status, _) = artist.put("/sites/other/shipping", json!({ "shipping": null })).await;
+    let (status, _) = artist.put("/sites/other/shipping", json!({ "shipping": [] })).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+/// POST the print page's Purchase request the way a website does.
+async fn start_checkout(app: &TestApp, slug: &str, quantity: u32) -> (StatusCode, Value) {
+    let response = reqwest::Client::new()
+        .post(format!("{}/api/v1/checkout/acme/prints/{slug}", app.address))
+        .json(&json!({ "quantity": quantity }))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    (status, response.json().await.unwrap_or(Value::Null))
+}
+
+#[actix_web::test]
+async fn the_print_page_buys_several_copies_and_counts_them_against_the_edition() {
+    let app = spawn_app().await;
+    seed_shop(&app).await;
+    mount_fake_stripe(&app).await;
+    let boss = superadmin(&app).await;
+    let artist = editor(&app, &boss).await;
+    let print = json!({ "painting": "old", "title": "Archival", "size": { "width": 24, "height": 36 }, "editionSize": 3, "priceCents": 18000 });
+    let (status, created) = artist.post("/sites/acme/prints", json!({ "slug": "old-big", "print": print })).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let small = json!({ "painting": "old", "title": "Archival", "size": { "width": 8, "height": 10 }, "priceCents": 4000, "comingSoon": true });
+    let (status, _) = artist.post("/sites/acme/prints", json!({ "slug": "old-small", "print": small })).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let options = json!([{ "label": "Canadian shipping", "amountCents": 2000 }, { "label": "Free local pickup", "amountCents": 0 }]);
+    assert_eq!(artist.put("/sites/acme/shipping", json!({ "shipping": options })).await.0, StatusCode::OK);
+    let (site,): (Value,) = sqlx::query_as("SELECT data FROM documents WHERE tenant_id = 'acme' AND doc_type = 'site'")
+        .fetch_one(&app.db_pool)
+        .await
+        .unwrap();
+    let pickup_rate = site["store"]["shippingOptions"][1]["stripe"]["rateId"].as_str().unwrap().to_string();
+
+    // The print page knows its sizes (smallest first), whether it can be bought, and how many copies.
+    let get_print = |slug: &'static str| {
+        let url = format!("{}/api/v1/content/acme/prints/{slug}", app.address);
+        async move { reqwest::get(url).await.unwrap().json::<Value>().await.unwrap() }
+    };
+    let page = get_print("old-big").await;
+    assert_eq!(page["purchasable"], true);
+    assert_eq!(page["maxQuantity"], 3);
+    let sizes: Vec<&str> = page["options"].as_array().unwrap().iter().map(|o| o["sizeLabel"].as_str().unwrap()).collect();
+    assert_eq!(sizes, ["8 x 10", "24 x 36"]);
+    assert_eq!(page["options"][0]["comingSoon"], true);
+
+    // More than are left is refused; two copies start a Stripe checkout for two.
+    assert_eq!(start_checkout(&app, "old-big", 4).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(start_checkout(&app, "old-big", 0).await.0, StatusCode::BAD_REQUEST);
+    let (status, body) = start_checkout(&app, "old-big", 2).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["url"].as_str().unwrap().starts_with("https://checkout.stripe.com/"), "{body}");
+    let session = stripe_calls(&app).await.into_iter().find(|(p, _)| p == "/v1/checkout/sessions").unwrap().1;
+    for expected in [
+        "line_items%5B0%5D%5Bquantity%5D=2",
+        "metadata%5Bprint%5D=old-big",
+        "metadata%5Bquantity%5D=2",
+        "cancel_url=https%3A%2F%2Facme.test%2Fprints%2Fold-big",
+        "shipping_address_collection",
+        // Both shipping options, in order.
+        "shipping_options%5B0%5D%5Bshipping_rate%5D=shr_",
+        "shipping_options%5B1%5D%5Bshipping_rate%5D=shr_",
+        // Dressed like the site.
+        "branding_settings%5Bbackground_color%5D=%23EDEDED",
+        "branding_settings%5Bbutton_color%5D=%23000000",
+        "branding_settings%5Bfont_family%5D=lora",
+        "branding_settings%5Bdisplay_name%5D=acme+art",
+    ] {
+        assert!(session.contains(expected), "{expected} missing from {session}");
+    }
+
+    // A coming-soon print can't be bought yet.
+    assert_eq!(start_checkout(&app, "old-small", 1).await.0, StatusCode::CONFLICT);
+
+    // Paid: recorded as two copies, leaving one.
+    let mut paid = paid_checkout("cs_multi", "");
+    paid["data"]["object"]["payment_link"] = Value::Null;
+    paid["data"]["object"]["metadata"] = json!({ "tenant": "acme", "print": "old-big", "quantity": "2" });
+    paid["data"]["object"]["shipping_cost"] = json!({ "shipping_rate": pickup_rate });
+    assert_eq!(deliver(&app, "acme", &paid, common::STRIPE_WEBHOOK_SECRET).await, StatusCode::OK);
+    let (_, orders) = artist.get("/sites/acme/orders").await;
+    assert_eq!(orders["orders"][0]["quantity"], 2);
+    assert_eq!(orders["orders"][0]["shippingMethod"], "Free local pickup");
+    assert_eq!(orders["orders"][0]["printSlug"], "old-big");
+    assert_eq!(get_print("old-big").await["maxQuantity"], 1);
+    assert_eq!(start_checkout(&app, "old-big", 2).await.0, StatusCode::BAD_REQUEST);
+
+    // The thank-you page reads the order back from Stripe: the print, copies and totals.
+    let mut session = paid["data"]["object"].clone();
+    session["amount_subtotal"] = json!(18000);
+    Mock::given(method("GET"))
+        .and(path("/v1/checkout/sessions/cs_multi"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(session))
+        .mount(&app.stripe_server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/v1/checkout/sessions/cs_nope"))
+        .respond_with(ResponseTemplate::new(404).set_body_json(json!({ "error": { "message": "No such checkout.session" } })))
+        .mount(&app.stripe_server)
+        .await;
+    let order = |id: &'static str| {
+        let url = format!("{}/api/v1/checkout/acme/sessions/{id}", app.address);
+        async move {
+            let response = reqwest::get(url).await.unwrap();
+            (response.status(), response.json::<Value>().await.unwrap_or(Value::Null))
+        }
+    };
+    let (status, confirmation) = order("cs_multi").await;
+    assert_eq!(status, StatusCode::OK, "{confirmation}");
+    assert_eq!(confirmation["reference"], "CS_MULTI");
+    assert_eq!(confirmation["paid"], true);
+    assert_eq!(confirmation["print"]["slug"], "old-big");
+    assert_eq!(confirmation["print"]["name"], "Old | Archival 24 x 36");
+    assert_eq!(confirmation["quantity"], 2);
+    assert_eq!(confirmation["totalCents"], 19500);
+    assert_eq!(confirmation["shippingCents"], 1500);
+    assert_eq!(confirmation["shippingMethod"], "Free local pickup");
+    assert_eq!(confirmation["email"], "ana@example.com");
+    assert_eq!(confirmation["shipTo"]["city"], "Vancouver");
+    assert_eq!(order("cs_nope").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(order("not-a-session").await.0, StatusCode::NOT_FOUND);
+}
+
+#[actix_web::test]
+async fn buyers_can_say_how_they_heard_about_the_site() {
+    let app = spawn_app().await;
+    seed_shop(&app).await;
+    let client = reqwest::Client::new();
+    let url = format!("{}/api/v1/survey/acme", app.address);
+
+    let survey: Value = client.get(&url).send().await.unwrap().json().await.unwrap();
+    assert_eq!(survey["question"], "How did you hear about us?");
+    assert!(survey["options"].as_array().unwrap().contains(&json!("Instagram")));
+
+    let answer = |body: Value| client.post(&url).json(&body).send();
+    assert_eq!(answer(json!({ "source": "Instagram", "sessionId": "cs_test_1" })).await.unwrap().status(), StatusCode::NO_CONTENT);
+    // A second click for the same order replaces the first; answers without an order are kept.
+    assert_eq!(answer(json!({ "source": "Google", "sessionId": "cs_test_1" })).await.unwrap().status(), StatusCode::NO_CONTENT);
+    assert_eq!(answer(json!({ "source": "Google" })).await.unwrap().status(), StatusCode::NO_CONTENT);
+    // Only the listed answers, and only real checkout ids.
+    assert_eq!(answer(json!({ "source": "Myspace" })).await.unwrap().status(), StatusCode::BAD_REQUEST);
+    assert_eq!(answer(json!({ "source": "Google", "sessionId": "x'; drop" })).await.unwrap().status(), StatusCode::BAD_REQUEST);
+
+    let rows: Vec<(String, Option<String>)> =
+        sqlx::query_as("SELECT source, stripe_session_id FROM survey_responses WHERE tenant_id = 'acme' ORDER BY stripe_session_id NULLS LAST")
+            .fetch_all(&app.db_pool)
+            .await
+            .unwrap();
+    assert_eq!(rows, [("Google".to_string(), Some("cs_test_1".to_string())), ("Google".to_string(), None)]);
 }
 
 #[actix_web::test]

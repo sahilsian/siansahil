@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ChevronLeft, ChevronRight, ImageOff, ImagePlus, Plus, Trash2 } from "lucide-react";
-import { api, type Artwork, type Image, type Print, type PrintInput } from "../api";
+import { api, type Artwork, type Image, type Print, type PrintInput, type ShippingSettings } from "../api";
 import { useSite } from "../session";
 import { prepareImage, previewUrl, slugify } from "../lib/images";
 import { centsToInput, formatMoney, parseDollars } from "../lib/money";
@@ -90,31 +90,42 @@ function PrintList() {
   );
 }
 
-/** The site's flat shipping charge, added at Stripe checkout for every print. */
-function ShippingCard({ shipping, currency }: { shipping: { label: string; amountCents: number } | null; currency: string }) {
+/** Most shipping options Stripe shows at checkout. */
+const MAX_SHIPPING_OPTIONS = 5;
+
+/** The site's shipping options (e.g. shipping, hand delivery, pickup): buyers choose one at Stripe checkout. */
+function ShippingCard({ shipping, currency }: { shipping: ShippingSettings[]; currency: string }) {
   const { site } = useSite();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const [label, setLabel] = useState(shipping?.label ?? "Shipping");
-  const [amount, setAmount] = useState(shipping ? centsToInput(shipping.amountCents) : "");
+  const [rows, setRows] = useState(() =>
+    shipping.length > 0
+      ? shipping.map((s) => ({ label: s.label, amount: centsToInput(s.amountCents) }))
+      : [{ label: "Shipping", amount: "" }],
+  );
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const save = async (remove: boolean) => {
+  const setRow = (i: number, patch: Partial<{ label: string; amount: string }>) =>
+    setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+
+  const save = async () => {
     setProblem(null);
-    let body: { label: string; amountCents: number } | null = null;
-    if (!remove) {
-      const cents = parseDollars(amount);
-      if (cents === null) return setProblem("Enter the shipping price in dollars, like 15 or 12.50 (0 for free shipping).");
-      if (!label.trim()) return setProblem("Give the shipping a name buyers see at checkout, like \"Shipping\".");
-      body = { label: label.trim(), amountCents: cents };
+    const options: ShippingSettings[] = [];
+    for (const row of rows) {
+      if (!row.label.trim() && !row.amount.trim()) continue; // an empty row is ignored
+      if (!row.label.trim()) return setProblem("Give each option a name buyers see at checkout, like \"Canadian shipping\".");
+      const cents = parseDollars(row.amount);
+      if (cents === null) return setProblem(`Enter a price for “${row.label.trim()}” in dollars, like 20 or 12.50 (0 for free).`);
+      options.push({ label: row.label.trim(), amountCents: cents });
     }
     setBusy(true);
     try {
-      const result = await api.saveShipping(site.id, body);
+      const result = await api.saveShipping(site.id, options);
       await queryClient.invalidateQueries({ queryKey: ["prints", site.id] });
       if (result.note) toast.error(result.note);
-      else toast.success(remove ? "Shipping removed from checkout." : `Saved. ${result.updated} print${result.updated === 1 ? "" : "s"} updated.`);
+      else if (options.length === 0) toast.success("Shipping removed from checkout.");
+      else toast.success(`Saved. ${result.updated} print${result.updated === 1 ? "" : "s"} updated.`);
     } catch (e) {
       setProblem(errorMessage(e));
     } finally {
@@ -125,28 +136,46 @@ function ShippingCard({ shipping, currency }: { shipping: { label: string; amoun
   return (
     <Card
       title="Shipping"
-      description="One flat shipping charge, added at checkout to every print. Saving updates every print's checkout page."
+      description="The options buyers choose from at checkout, in this order (the first is selected to start). Saving updates every print's checkout."
     >
-      <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="Name at checkout" hint={'e.g. "Shipping" or "Tracked shipping"'}>
-          {(id) => <TextInput id={id} value={label} onChange={(e) => setLabel(e.target.value)} />}
-        </Field>
-        <Field label={`Price (${currency})`} hint="0 for free shipping">
-          {(id) => <TextInput id={id} inputMode="decimal" placeholder="15" value={amount} onChange={(e) => setAmount(e.target.value)} />}
-        </Field>
+      <div className="space-y-3">
+        {rows.map((row, i) => (
+          <div key={i} className="grid items-end gap-3 sm:grid-cols-[1fr_10rem_auto]">
+            <Field label={i === 0 ? "Name at checkout" : `Option ${i + 1}`} hint={i === 0 ? 'e.g. "Canadian shipping" or "Free local pickup"' : undefined}>
+              {(id) => <TextInput id={id} value={row.label} onChange={(e) => setRow(i, { label: e.target.value })} />}
+            </Field>
+            <Field label={`Price (${currency})`} hint={i === 0 ? "0 for free" : undefined}>
+              {(id) => <TextInput id={id} inputMode="decimal" placeholder="20" value={row.amount} onChange={(e) => setRow(i, { amount: e.target.value })} />}
+            </Field>
+            <Button
+              variant="secondary"
+              onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}
+              disabled={busy}
+              aria-label={`Remove ${row.label || `option ${i + 1}`}`}
+            >
+              <Trash2 className="size-4" aria-hidden />
+            </Button>
+          </div>
+        ))}
       </div>
+      {rows.length < MAX_SHIPPING_OPTIONS && (
+        <Button variant="secondary" onClick={() => setRows((rs) => [...rs, { label: "", amount: "" }])} disabled={busy}>
+          <Plus className="size-4" aria-hidden /> Add an option
+        </Button>
+      )}
       {problem && <Alert>{problem}</Alert>}
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => save(false)} busy={busy}>
+        <Button onClick={save} busy={busy}>
           Save shipping
         </Button>
-        {shipping && (
-          <Button variant="secondary" onClick={() => save(true)} disabled={busy}>
-            Remove shipping charge
-          </Button>
-        )}
       </div>
-      {shipping && <p className="text-sm text-stone-600">Buyers now pay {formatMoney(shipping.amountCents, currency)} for “{shipping.label}”.</p>}
+      {shipping.length > 0 ? (
+        <p className="text-sm text-stone-600">
+          At checkout buyers choose: {shipping.map((s) => `${s.label} (${s.amountCents === 0 ? "free" : formatMoney(s.amountCents, currency)})`).join(", ")}.
+        </p>
+      ) : (
+        <p className="text-sm text-stone-600">No shipping charge at checkout yet.</p>
+      )}
     </Card>
   );
 }

@@ -22,7 +22,7 @@ const Col = ({ block, defaultHeight = "auto" }: { block: ColBlock; defaultHeight
                 ${height === "screen" ? "lg:min-h-screen" : ""}`}
         >
             {/* Text: centred in its column, readable line length. */}
-            <div className={"flex-1 basis-[357px] min-w-[min(357px,100%)] flex justify-center"}>
+            <div className={"flex-1 basis-[22.3125rem] min-w-[min(357px,100%)] flex justify-center"}>
                 <div className={"w-full max-w-[40rem] flex flex-col gap-4"}>
                     {block.title && <Typography level={"2"} value={block.title} />}
                     <RichText richText={block.body} />
@@ -35,7 +35,7 @@ const Col = ({ block, defaultHeight = "auto" }: { block: ColBlock; defaultHeight
                 </div>
             </div>
             {/* Image: fills its column, centred. */}
-            <div className={"flex-1 basis-[357px] min-w-[min(357px,100%)] flex justify-center"}>
+            <div className={"flex-1 basis-[22.3125rem] min-w-[min(357px,100%)] flex justify-center"}>
                 <Image className={"w-full h-auto"} image={block.image} />
             </div>
         </section>

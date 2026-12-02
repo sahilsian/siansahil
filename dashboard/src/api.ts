@@ -179,7 +179,7 @@ export interface Print {
   stripe?: { active?: boolean; paymentLinkUrl?: string | null };
 }
 
-/** The site's flat shipping charge at checkout. */
+/** One shipping option buyers choose from at checkout. */
 export interface ShippingSettings {
   label: string;
   amountCents: number;
@@ -190,8 +190,12 @@ export interface Order {
   id: string;
   printSlug: string | null;
   printName: string;
+  /** Copies bought in this checkout. */
+  quantity: number;
   amountTotalCents: number;
   shippingCents: number;
+  /** The shipping option they chose, e.g. "Free local pickup". */
+  shippingMethod?: string | null;
   currency: string;
   customerName: string | null;
   customerEmail: string | null;
@@ -226,7 +230,8 @@ export interface PrintList {
   stripeConfigured: boolean;
   stripeTestMode: boolean;
   currency: string;
-  shipping: ShippingSettings | null;
+  /** Shipping options at checkout, in order (empty = no shipping charge). */
+  shipping: ShippingSettings[];
   /** Stripe's webhook is set up for this site, so sales are recorded as orders. */
   ordersConnected: boolean;
 }
@@ -327,8 +332,8 @@ export const api = {
     request<{ print: Print; note?: string | null }>("PUT", `${site(siteId)}/prints/${encodeURIComponent(slug)}`, { print }),
   deletePrint: (siteId: string, slug: string) =>
     request<void>("DELETE", `${site(siteId)}/prints/${encodeURIComponent(slug)}`),
-  saveShipping: (siteId: string, shipping: ShippingSettings | null) =>
-    request<{ shipping: ShippingSettings | null; updated: number; failed: string[]; note?: string | null }>(
+  saveShipping: (siteId: string, shipping: ShippingSettings[]) =>
+    request<{ shipping: ShippingSettings[]; updated: number; failed: string[]; note?: string | null }>(
       "PUT",
       `${site(siteId)}/shipping`,
       { shipping },

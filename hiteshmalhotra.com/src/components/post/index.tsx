@@ -1,3 +1,4 @@
+import {Link} from "@tanstack/react-router";
 import Image, { StrapiImage } from "@/components/image";
 import Typography from "@/components/typography";
 import {RouterInjectedProps} from "@/decorators/withRouter";
@@ -15,11 +16,13 @@ interface PostProps {
     columns?: 3 | 4
     store?: ArtworkStore
     availability?: Availability
+    /** Set when a print of this painting can be bought: the card shows "Prints Available" linking to it. */
+    printSlug?: string
 }
 
 // Square card: the image fills whatever height the title row leaves.
 const Post =
-    ({ disabled, clickable, slug, title, image, goToPost, columns = 3, store, availability}: PostProps & RouterInjectedProps
+    ({ disabled, clickable, slug, title, image, goToPost, store, availability, printSlug}: PostProps & RouterInjectedProps
     ) => {
     const handleClick = () => {
         if (clickable) {
@@ -36,18 +39,32 @@ const Post =
     return (
         <div
             onClick={handleClick}
+            // Fills its grid cell (the collection list sets 1/2/3-or-4 columns).
             className={`
-                w-full md:w-[calc((100%-1.5rem)/2)]
-                ${columns === 4 ? "lg:w-[calc((100%-4.5rem)/4)]" : "lg:w-[calc((100%-3rem)/3)]"}
+                w-full min-w-0
                 aspect-square flex flex-col gap-4
                 ${disabled ? "bg-[var(--color-disabled)] text-[var(--color-muted)]" : ""}
                 ${clickable ? "cursor-pointer" : ""}
             `}
         >
             <Image image={image} className={'w-full flex-1 min-h-0 object-cover object-top'} />
-            <div>
-                <Typography underline level={"4"} value={title} />
-                {status && <Typography secondary level={"small"} value={status} />}
+            {/* Same height on every card (button or not), so the images line up across a row. */}
+            <div className={"flex min-h-[2.25rem] items-start justify-between gap-3"}>
+                <div className={"min-w-0"}>
+                    <Typography underline level={"4"} value={title} />
+                    {status && <Typography secondary level={"small"} value={status} />}
+                </div>
+                {printSlug && (
+                    <Link
+                        to={"/prints/$slug"}
+                        params={{ slug: printSlug }}
+                        // The card itself opens the painting; this goes to the print.
+                        onClick={(e) => e.stopPropagation()}
+                        className={"shrink-0 rounded-md border-2 border-[color:var(--color-text)] px-3 py-1 font-serif text-[0.85rem] font-semibold text-[color:var(--color-text)] transition-colors hover:bg-[color:var(--color-text)] hover:text-[color:var(--color-surface)]"}
+                    >
+                        {site.labels.printsAvailable ?? "Prints Available"}
+                    </Link>
+                )}
             </div>
         </div>
     );

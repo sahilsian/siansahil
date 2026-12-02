@@ -17,7 +17,7 @@ const CheckboxField = ({handleChange, value, error, label, disabled, isRequired}
                 checked={value}
                 disabled={disabled}
                 onChange={(e) => handleChange(e.target.checked)}
-                className={"mt-[5px] accent-black"}
+                className={"mt-[0.3125rem] accent-black"}
             />
             <Typography level={'4'} value={label}></Typography>
             { isRequired &&  <span className={"text-red-500"}>*</span> }

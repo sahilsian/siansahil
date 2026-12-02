@@ -23,13 +23,13 @@ export const Content = ({title="Test", description="Test", profile, primary, sec
             // In normal flow: above the photo on small screens, left of it on lg+. Top padding clears the fixed header.
             ? "flex lg:items-start w-full lg:flex-1 lg:min-w-0 pt-32 pb-8 px-4 lg:pl-22 lg:pr-4 lg:pt-36 lg:pb-12"
             // Over the cut-out photo, which is anchored to the bottom right.
-            : "absolute lg:max-w-[900px] flex lg:items-center w-full py-32 px-4 lg:px-22 lg:mt-10"}>
-            <div className={"w-full  z-20 max-w-[840px] px-4 lg:p-4"}>
+            : "absolute lg:max-w-[56.25rem] flex lg:items-center w-full py-32 px-4 lg:px-22 lg:mt-10"}>
+            <div className={"w-full  z-20 max-w-[52.5rem] px-4 lg:p-4"}>
                 {photo ? (
                     // Avatar stacked above the name, left-aligned with the text below.
                     <div className={"flex flex-col items-start gap-2 lg:gap-4"}>
                         {/* Circular frame; the image is centred so non-square portraits keep the face in frame. */}
-                        {profile && <div className={"w-[60px] h-[60px] lg:w-[120px] lg:h-[120px] shrink-0 rounded-full overflow-hidden border-2 border-[var(--color-border)]"}>
+                        {profile && <div className={"w-[3.75rem] h-[3.75rem] lg:w-[7.5rem] lg:h-[7.5rem] shrink-0 rounded-full overflow-hidden border-2 border-[var(--color-border)]"}>
                             <Image className={"w-full h-full rounded-full"} objectFit={"cover"} objectPosition={"50% 40%"} image={profile} />
                         </div>}
                         <Title title={title} processing={ctx.isProcessing} />
@@ -37,8 +37,8 @@ export const Content = ({title="Test", description="Test", profile, primary, sec
                 ) : (
                     // Avatar beside the name.
                     <div className={"flex items-center gap-4"}>
-                        {profile && <div className={"w-[60px] h-[60px] lg:w-[120px] lg:h-[120px] rounded-full overflow-hidden mb-2 lg:mb-4 border-2 border-[var(--color-border)]"}>
-                            <Image className={"w-[60px] h-[60px] lg:w-[120px] lg:h-[120px]"} image={profile} />
+                        {profile && <div className={"w-[3.75rem] h-[3.75rem] lg:w-[7.5rem] lg:h-[7.5rem] rounded-full overflow-hidden mb-2 lg:mb-4 border-2 border-[var(--color-border)]"}>
+                            <Image className={"w-[3.75rem] h-[3.75rem] lg:w-[7.5rem] lg:h-[7.5rem]"} image={profile} />
                         </div>}
                         <Title title={title} processing={ctx.isProcessing} />
                     </div>

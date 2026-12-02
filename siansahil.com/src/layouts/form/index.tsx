@@ -29,10 +29,10 @@ const FormLayout = ({type, formTitle, formDescription, form, image, initialValue
                 </>
             ) : (
                 <>
-                    <div className={'w-full max-w-[720px] mx-auto'}>
+                    <div className={'w-full max-w-[45rem] mx-auto'}>
                         <Content title={formTitle} description={formDescription}></Content>
                     </div>
-                    <div className={'z-[30] relative w-full max-w-[720px] mx-auto'}>
+                    <div className={'z-[30] relative w-full max-w-[45rem] mx-auto'}>
                         <FormFields formSchema={form} initialValues={initialValues}></FormFields>
                     </div>
                 </>

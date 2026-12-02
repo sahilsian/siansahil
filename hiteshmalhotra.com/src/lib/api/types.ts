@@ -57,6 +57,19 @@ export interface SiteLabels {
     buy?: string;
     /** Prints not on sale yet (an upcoming drop), in place of Buy. */
     comingSoon?: string;
+    /** Gallery card button for paintings with prints on sale. */
+    printsAvailable?: string;
+    /** Painting page line under the description when the original can't be bought. */
+    originalUnavailable?: string;
+    /** Print page: the quantity picker and its buttons. */
+    quantity?: string;
+    decreaseQuantity?: string;
+    increaseQuantity?: string;
+    /** Print page: photo arrows. */
+    previousImage?: string;
+    nextImage?: string;
+    /** Print page: Purchase couldn't open checkout. */
+    checkoutError?: string;
     /** Print page: link back to the painting. */
     viewPainting?: string;
     /** Prints page: shown when nothing is for sale. */
@@ -68,6 +81,20 @@ export interface SiteLabels {
     /** /order-complete, where buyers land after paying for a print. */
     orderThanksTitle?: string;
     orderThanksBody?: string;
+    /** Completion box on /order-complete. */
+    orderComplete?: string;
+    orderEmailSoon?: string;
+    orderConfirmation?: string;
+    /** "Have any questions?", above the Contact button. */
+    orderQuestions?: string;
+    contact?: string;
+    /** "or send me an email at"; followed by contactEmail. */
+    orContactEmail?: string;
+    /** Shown on the thank-you page; hidden when unset. */
+    contactEmail?: string;
+    surveyThanks?: string;
+    backToGallery?: string;
+    downloadOrder?: string;
 }
 
 export interface SiteMessages {
@@ -236,6 +263,10 @@ export interface ProductSummary {
     shopifyHandle?: string;
     availability?: Availability;
     store?: ArtworkStore;
+    /** A print of this painting can be bought now (card shows "Prints Available"). */
+    printsAvailable?: boolean;
+    /** The smallest such print, where that button goes. */
+    printSlug?: string;
 }
 
 export interface CollectionDoc extends CollectionSummary {
@@ -285,6 +316,42 @@ export interface PrintLink {
     comingSoon?: boolean;
 }
 
+/** A finished checkout, for the thank-you page (GET /checkout/{site}/sessions/{id}). */
+export interface OrderConfirmation {
+    /** Short order reference, e.g. "A1B2C3D4". */
+    reference: string;
+    paid: boolean;
+    print: { slug: string; name: string; image: Image | null } | null;
+    quantity: number;
+    currency: string;
+    subtotalCents: number;
+    shippingCents: number;
+    /** The shipping option chosen, e.g. "Free local pickup". */
+    shippingMethod?: string | null;
+    taxCents: number;
+    totalCents: number;
+    email: string | null;
+    /** When the checkout started, in unix seconds. */
+    created?: number | null;
+    shipTo: { name?: string | null; line1?: string | null; line2?: string | null; city?: string | null; state?: string | null; postal_code?: string | null; country?: string | null } | null;
+}
+
+/** "How did you hear about us?" (GET /survey/{site}). */
+export interface Survey {
+    question: string;
+    options: string[];
+}
+
+/** One size option on a print page: another print of the same painting. */
+export interface PrintOption {
+    slug: string;
+    /** "24 x 36" */
+    sizeLabel: string;
+    priceCents: number;
+    soldOut: boolean;
+    comingSoon: boolean;
+}
+
 /** A print listing (GET /prints, /prints/{slug}). */
 export interface PrintDoc extends PrintLink {
     $type: "print";
@@ -297,6 +364,12 @@ export interface PrintDoc extends PrintLink {
     forSale: boolean;
     /** Stripe checkout page; absent when it can't be bought online (then: inquire). */
     buyUrl?: string;
+    /** Can be bought online now (the print page's Purchase button). */
+    purchasable?: boolean;
+    /** Print page only: this painting's prints for sale, smallest first (the size options). */
+    options?: PrintOption[];
+    /** Print page only: most copies one checkout may buy (what's left of a limited edition, capped). */
+    maxQuantity?: number;
     /** "Mount Pleasant | Archival Limited Edition 24 x 36" */
     name: string;
     artwork: { slug: string; title: string; image: Image | null };

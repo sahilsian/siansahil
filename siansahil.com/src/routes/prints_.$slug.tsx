@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { getPrint, getSite } from "@/lib/content";
+import { getPage, getPrint, getProduct, getSite } from "@/lib/content";
 import PrintLayout from "@/layouts/prints/print.tsx";
 import { printImage, printListName } from "@/layouts/prints/list.tsx";
 
@@ -8,11 +8,25 @@ import { printImage, printListName } from "@/layouts/prints/list.tsx";
 export const Route = createFileRoute('/prints_/$slug')({
     component: RouteComponent,
     loader: async ({ context, params }) => {
-        const [print, site] = await Promise.all([
+        const [print, site, faqPage] = await Promise.all([
             context.queryClient.ensureQueryData({ queryKey: ["print", params.slug], queryFn: () => getPrint(params.slug) }),
             context.queryClient.ensureQueryData({ queryKey: ["site"], queryFn: getSite }),
+            // The FAQ page's questions, shown at the bottom. Optional: no FAQ page, no section.
+            context.queryClient
+                .ensureQueryData({ queryKey: ["page", "faq"], queryFn: () => getPage("faq") })
+                .catch(() => null),
         ])
-        return { print, siteUrl: site.url.replace(/\/+$/, "") }
+        // The painting's Story / Details tabs, also shown at the bottom (optional too).
+        const painting = await context.queryClient
+            .ensureQueryData({ queryKey: ["product", print.artwork.slug], queryFn: () => getProduct(print.artwork.slug) })
+            .catch(() => null)
+        const faqBlock = faqPage?.blocks.find((block) => block.type === "faq")
+        return {
+            print,
+            siteUrl: site.url.replace(/\/+$/, ""),
+            tabs: painting?.tabs ?? [],
+            faq: faqBlock ? { title: faqPage?.layout?.title ?? "FAQ", block: faqBlock } : null,
+        }
     },
     head: ({ loaderData }) => {
         if (!loaderData) return {}
@@ -37,6 +51,7 @@ export const Route = createFileRoute('/prints_/$slug')({
 })
 
 function RouteComponent() {
-    const { print } = Route.useLoaderData()
-    return <PrintLayout print={print} />
+    const { print, tabs, faq } = Route.useLoaderData()
+    // Keyed so switching size starts the quantity and photos over.
+    return <PrintLayout key={print.slug} print={print} tabs={tabs} faq={faq} />
 }

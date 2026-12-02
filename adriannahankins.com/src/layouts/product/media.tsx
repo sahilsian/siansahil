@@ -30,7 +30,7 @@ export const Media = ({images}:MediaProps) => {
                 className={"block w-full cursor-zoom-in"}
                 aria-label={labels.enlargeImage}
             >
-                <Image className={"min-w-[320px] w-full"} image={current}></Image>
+                <Image className={"min-w-[20rem] w-full"} image={current}></Image>
             </button>
 
             {images.length > 1 && (

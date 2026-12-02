@@ -37,7 +37,7 @@ export const Content = ({title, description, block, subscription}:ContentProps) 
                         <SubscribeLink subscription={subscription} label={intro.ctaLabel}></SubscribeLink>
                     </div>
                 </div>
-                <div className={"flex-1 lg:max-w-[480px]"}>
+                <div className={"flex-1 lg:max-w-[30rem]"}>
                     {/* 1/3 shorter than the source; weighted to crop more sky so the subject's boots stay in frame. */}
                     <Image className={"w-full h-auto aspect-[1290/1457]"} objectPosition={"50% 70%"} image={intro.image}></Image>
                 </div>
