@@ -183,6 +183,8 @@ export interface Print {
 export interface ShippingSettings {
   label: string;
   amountCents: number;
+  /** Shown with the option on the website (not in Stripe's checkout), e.g. where to pick up. */
+  description?: string | null;
 }
 
 /** A print sale, recorded from Stripe. */

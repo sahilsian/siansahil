@@ -113,6 +113,9 @@ function Confirmation({order}: {order: OrderConfirmation}) {
                 <div className="space-y-1 border-t border-gray-300 pt-2">
                     {row("Subtotal", money(order.subtotalCents))}
                     {row(order.shippingMethod ? `Shipping · ${order.shippingMethod}` : "Shipping", order.shippingCents > 0 ? money(order.shippingCents) : "Free")}
+                    {order.shippingDescription && (
+                        <p className="whitespace-pre-line text-[0.95rem] text-[var(--color-muted)]">{order.shippingDescription}</p>
+                    )}
                     {order.taxCents > 0 && row("Tax", money(order.taxCents))}
                 </div>
                 <div className="border-t border-gray-300 pt-2">{row(order.paid ? "Total paid" : "Total", money(order.totalCents), true)}</div>
@@ -176,6 +179,7 @@ function DownloadOrder({order}: {order: OrderConfirmation}) {
             rule();
             line("Subtotal", money(order.subtotalCents));
             line(order.shippingMethod ? `Shipping · ${order.shippingMethod}` : "Shipping", order.shippingCents > 0 ? money(order.shippingCents) : "Free");
+            if (order.shippingDescription) line(order.shippingDescription, "", {size: 10});
             if (order.taxCents > 0) line("Tax", money(order.taxCents));
             rule();
             line(order.paid ? "Total paid" : "Total", money(order.totalCents), {bold: true, gap: 24});

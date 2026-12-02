@@ -14,7 +14,7 @@ use sqlx::PgPool;
 use crate::content::{get_document, DocType, DocumentKey, DocumentLookup, TenantId, SITE_KEY};
 use crate::dashboard::orders::{copies_sold, NewOrder};
 use crate::dashboard::prints::{
-    is_live, max_quantity, public_print, shipping_countries, shipping_label, shipping_rate_ids, success_url, PrintStripe,
+    is_live, max_quantity, public_print, shipping_countries, shipping_option, shipping_rate_ids, success_url, PrintStripe,
 };
 use crate::dashboard::stripe::{CheckoutBranding, NewCheckout, Stripe};
 use crate::routes::dashboard::store::currency_of;
@@ -96,7 +96,7 @@ pub async fn print_checkout(
 /// GET /api/v1/checkout/{tenantId}/sessions/{sessionId} → the order confirmation shown on
 /// the site's thank-you page (Stripe adds `?session_id=` to it):
 /// `{ reference, paid, print: { slug, name, image } | null, quantity, currency, subtotalCents,
-///    shippingCents, taxCents, totalCents, email, shipTo }`.
+///    shippingCents, shippingMethod, shippingDescription, taxCents, totalCents, email, shipTo }`.
 /// The session id is unguessable and only the buyer is sent it, so it acts as the key.
 #[tracing::instrument(name = "Order confirmation", skip(pool, stripe))]
 pub async fn order_confirmation(
@@ -152,13 +152,17 @@ pub async fn order_confirmation(
     };
 
     let order = NewOrder::from_session(&session, None, String::new()).ok_or_else(not_found)?;
-    // The chosen shipping option, by name (e.g. "Free local pickup").
-    let shipping_method = match &order.shipping_rate_id {
+    // The chosen shipping option (e.g. "Free local pickup") and its description (where to pick up).
+    let shipping = match &order.shipping_rate_id {
         Some(rate_id) => match get_document(&pool, &tenant, DocType::Site, SITE_KEY).await? {
-            DocumentLookup::Found(site) => shipping_label(&site, rate_id),
+            DocumentLookup::Found(site) => shipping_option(&site, rate_id),
             _ => None,
         },
         None => None,
+    };
+    let (shipping_method, shipping_description) = match shipping {
+        Some(s) => (Some(s.label), s.description),
+        None => (None, None),
     };
     let status = session["payment_status"].as_str().unwrap_or_default();
     let reference: String = order.stripe_session_id.chars().rev().take(8).collect::<Vec<_>>().into_iter().rev().collect();
@@ -171,6 +175,7 @@ pub async fn order_confirmation(
         "subtotalCents": session["amount_subtotal"].as_i64().unwrap_or(order.amount_total_cents),
         "shippingCents": order.shipping_cents,
         "shippingMethod": shipping_method,
+        "shippingDescription": shipping_description,
         "taxCents": session["total_details"]["amount_tax"].as_i64().unwrap_or(0),
         "totalCents": order.amount_total_cents,
         "email": order.customer_email,

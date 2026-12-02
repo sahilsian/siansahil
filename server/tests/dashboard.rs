@@ -973,7 +973,7 @@ async fn shipping_and_the_thank_you_page_are_on_every_payment_link() {
     let options = json!([
         { "label": "Canadian shipping", "amountCents": 2000 },
         { "label": "Hand delivery (Lower Mainland)", "amountCents": 4000 },
-        { "label": "Free local pickup", "amountCents": 0 },
+        { "label": "Free local pickup", "amountCents": 0, "description": "From the studio in Mount Pleasant." },
     ]);
     let (status, saved) = artist.put("/sites/acme/shipping", json!({ "shipping": options })).await;
     assert_eq!(status, StatusCode::OK, "{saved}");
@@ -997,6 +997,18 @@ async fn shipping_and_the_thank_you_page_are_on_every_payment_link() {
     artist.put("/sites/acme/shipping", json!({ "shipping": options })).await;
     let calls = stripe_calls(&app).await[before..].to_vec();
     assert!(!calls.iter().any(|(p, _)| p == "/v1/shipping_rates" || p == "/v1/payment_links"), "{calls:?}");
+
+    // A description isn't in Stripe: changing one only saves it.
+    let before = stripe_calls(&app).await.len();
+    let mut described = options.clone();
+    described[2]["description"] = json!("From the studio. We'll email you to arrange a time.");
+    let (status, saved) = artist.put("/sites/acme/shipping", json!({ "shipping": described })).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["shipping"], described);
+    let calls = stripe_calls(&app).await[before..].to_vec();
+    assert!(!calls.iter().any(|(p, _)| p == "/v1/shipping_rates" || p == "/v1/payment_links"), "{calls:?}");
+    let long = json!([{ "label": "Pickup", "amountCents": 0, "description": "x".repeat(501) }]);
+    assert_eq!(artist.put("/sites/acme/shipping", json!({ "shipping": long })).await.0, StatusCode::BAD_REQUEST);
 
     // Changing one price makes one new rate, archives the old one, and keeps the others.
     let before = stripe_calls(&app).await.len();

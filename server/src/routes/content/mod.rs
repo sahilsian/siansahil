@@ -18,7 +18,7 @@ use crate::content::{
     DocumentKey, DocumentLookup, TenantId, SITE_KEY,
 };
 use crate::dashboard::orders::copies_sold;
-use crate::dashboard::prints::{is_coming_soon, max_quantity, public_print, size_label, size_options};
+use crate::dashboard::prints::{is_coming_soon, max_quantity, public_print, shipping_summary, size_label, size_options};
 use crate::routes::error::ApiError;
 
 /// Short shared caching: heads/CDNs reuse a response for a minute and may
@@ -162,6 +162,11 @@ pub async fn get_print(path: web::Path<(String, String)>, pool: web::Data<PgPool
     public["options"] = json!(size_options(&painting_slug, siblings.iter()));
     let sold = copies_sold(pool.get_ref(), &tenant, slug.as_ref()).await?;
     public["maxQuantity"] = json!(max_quantity(&print, sold));
+    // The shipping options buyers choose from at checkout, with their descriptions.
+    public["shipping"] = match get_document(&pool, &tenant, DocType::Site, SITE_KEY).await? {
+        DocumentLookup::Found(site) => json!(shipping_summary(&site)),
+        _ => json!([]),
+    };
     Ok(ok(public))
 }
 

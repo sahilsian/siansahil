@@ -9,7 +9,7 @@ import { centsToInput, formatMoney, parseDollars } from "../lib/money";
 import { RichTextEditor } from "../components/RichTextEditor";
 import { ImageLibraryButton } from "../components/ImageLibrary";
 import { useToast } from "../components/Toast";
-import { Alert, Button, Card, ConfirmDialog, Field, PageHeader, Select, Spinner, TextInput, errorMessage } from "../components/ui";
+import { Alert, Button, Card, ConfirmDialog, Field, PageHeader, Select, Spinner, TextArea, TextInput, errorMessage } from "../components/ui";
 import { TextEditor } from "./TextEditor";
 
 /** "24 x 36" (drops trailing .0). */
@@ -92,32 +92,39 @@ function PrintList() {
 
 /** Most shipping options Stripe shows at checkout. */
 const MAX_SHIPPING_OPTIONS = 5;
+/** Longest shipping option description (the server's limit). */
+const MAX_SHIPPING_DESCRIPTION = 500;
+
+type ShippingRow = { label: string; amount: string; description: string };
 
 /** The site's shipping options (e.g. shipping, hand delivery, pickup): buyers choose one at Stripe checkout. */
 function ShippingCard({ shipping, currency }: { shipping: ShippingSettings[]; currency: string }) {
   const { site } = useSite();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const [rows, setRows] = useState(() =>
+  const [rows, setRows] = useState<ShippingRow[]>(() =>
     shipping.length > 0
-      ? shipping.map((s) => ({ label: s.label, amount: centsToInput(s.amountCents) }))
-      : [{ label: "Shipping", amount: "" }],
+      ? shipping.map((s) => ({ label: s.label, amount: centsToInput(s.amountCents), description: s.description ?? "" }))
+      : [{ label: "Shipping", amount: "", description: "" }],
   );
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const setRow = (i: number, patch: Partial<{ label: string; amount: string }>) =>
+  const setRow = (i: number, patch: Partial<ShippingRow>) =>
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   const save = async () => {
     setProblem(null);
     const options: ShippingSettings[] = [];
     for (const row of rows) {
-      if (!row.label.trim() && !row.amount.trim()) continue; // an empty row is ignored
+      if (!row.label.trim() && !row.amount.trim() && !row.description.trim()) continue; // an empty row is ignored
       if (!row.label.trim()) return setProblem("Give each option a name buyers see at checkout, like \"Canadian shipping\".");
       const cents = parseDollars(row.amount);
       if (cents === null) return setProblem(`Enter a price for “${row.label.trim()}” in dollars, like 20 or 12.50 (0 for free).`);
-      options.push({ label: row.label.trim(), amountCents: cents });
+      const description = row.description.trim();
+      if (description.length > MAX_SHIPPING_DESCRIPTION)
+        return setProblem(`The description for “${row.label.trim()}” is too long (up to ${MAX_SHIPPING_DESCRIPTION} characters).`);
+      options.push({ label: row.label.trim(), amountCents: cents, description: description || null });
     }
     setBusy(true);
     try {
@@ -140,26 +147,42 @@ function ShippingCard({ shipping, currency }: { shipping: ShippingSettings[]; cu
     >
       <div className="space-y-3">
         {rows.map((row, i) => (
-          <div key={i} className="grid items-end gap-3 sm:grid-cols-[1fr_10rem_auto]">
-            <Field label={i === 0 ? "Name at checkout" : `Option ${i + 1}`} hint={i === 0 ? 'e.g. "Canadian shipping" or "Free local pickup"' : undefined}>
-              {(id) => <TextInput id={id} value={row.label} onChange={(e) => setRow(i, { label: e.target.value })} />}
-            </Field>
-            <Field label={`Price (${currency})`} hint={i === 0 ? "0 for free" : undefined}>
-              {(id) => <TextInput id={id} inputMode="decimal" placeholder="20" value={row.amount} onChange={(e) => setRow(i, { amount: e.target.value })} />}
-            </Field>
-            <Button
-              variant="secondary"
-              onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}
-              disabled={busy}
-              aria-label={`Remove ${row.label || `option ${i + 1}`}`}
+          <div key={i} className="space-y-3 rounded-lg border border-stone-200 p-3">
+            <div className="grid items-end gap-3 sm:grid-cols-[1fr_10rem_auto]">
+              <Field label={i === 0 ? "Name at checkout" : `Option ${i + 1}`} hint={i === 0 ? 'e.g. "Canadian shipping" or "Free local pickup"' : undefined}>
+                {(id) => <TextInput id={id} value={row.label} onChange={(e) => setRow(i, { label: e.target.value })} />}
+              </Field>
+              <Field label={`Price (${currency})`} hint={i === 0 ? "0 for free" : undefined}>
+                {(id) => <TextInput id={id} inputMode="decimal" placeholder="20" value={row.amount} onChange={(e) => setRow(i, { amount: e.target.value })} />}
+              </Field>
+              <Button
+                variant="secondary"
+                onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}
+                disabled={busy}
+                aria-label={`Remove ${row.label || `option ${i + 1}`}`}
+              >
+                <Trash2 className="size-4" aria-hidden />
+              </Button>
+            </div>
+            <Field
+              label="Description (optional)"
+              hint="Shown with this option on each print's page and on the buyer's order confirmation, e.g. where and when to pick up. Stripe's checkout shows only the name."
             >
-              <Trash2 className="size-4" aria-hidden />
-            </Button>
+              {(id) => (
+                <TextArea
+                  id={id}
+                  maxLength={MAX_SHIPPING_DESCRIPTION}
+                  placeholder={'e.g. "Pick up from the studio at 123 Main St, Vancouver. We\'ll email you to arrange a time."'}
+                  value={row.description}
+                  onChange={(e) => setRow(i, { description: e.target.value })}
+                />
+              )}
+            </Field>
           </div>
         ))}
       </div>
       {rows.length < MAX_SHIPPING_OPTIONS && (
-        <Button variant="secondary" onClick={() => setRows((rs) => [...rs, { label: "", amount: "" }])} disabled={busy}>
+        <Button variant="secondary" onClick={() => setRows((rs) => [...rs, { label: "", amount: "", description: "" }])} disabled={busy}>
           <Plus className="size-4" aria-hidden /> Add an option
         </Button>
       )}

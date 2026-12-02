@@ -338,12 +338,17 @@ pub fn shipping_countries(site: &Value) -> Vec<String> {
 }
 
 /// One shipping option buyers choose from at checkout (`store.shippingOptions[]` in the
-/// site document): `{ "label": "Canadian shipping", "amountCents": 2000, "stripe": { "rateId", ... } }`.
+/// site document): `{ "label": "Local pickup", "amountCents": 0, "description": "From the
+/// studio at ...", "stripe": { "rateId", ... } }`.
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Shipping {
     pub label: String,
     pub amount_cents: i64,
+    /// Shown with the option on the website (Stripe's checkout only shows the label):
+    /// e.g. where to pick up, or how long delivery takes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     #[serde(default)]
     pub stripe: Option<ShippingRate>,
 }
@@ -381,9 +386,29 @@ pub fn shipping_rate_ids(site: &Value, currency: &str) -> Vec<String> {
         .collect()
 }
 
+/// The shipping option a Stripe rate id belongs to.
+pub fn shipping_option(site: &Value, rate_id: &str) -> Option<Shipping> {
+    shipping_options(site).into_iter().find(|o| o.stripe.as_ref().is_some_and(|r| r.rate_id == rate_id))
+}
+
 /// The name of the shipping option a Stripe rate id belongs to (e.g. "Local pickup").
 pub fn shipping_label(site: &Value, rate_id: &str) -> Option<String> {
-    shipping_options(site).into_iter().find(|o| o.stripe.as_ref().is_some_and(|r| r.rate_id == rate_id)).map(|o| o.label)
+    shipping_option(site, rate_id).map(|o| o.label)
+}
+
+/// The site's shipping options without Stripe ids, as `[{ label, amountCents, description? }]`
+/// (for the dashboard and the website's print pages).
+pub fn shipping_summary(site: &Value) -> Vec<Value> {
+    shipping_options(site)
+        .into_iter()
+        .map(|s| {
+            let mut option = json!({ "label": s.label, "amountCents": s.amount_cents });
+            if let Some(description) = s.description {
+                option["description"] = json!(description);
+            }
+            option
+        })
+        .collect()
 }
 
 /// The thank-you page buyers land on after paying (Stripe fills in the session id), on the
@@ -575,6 +600,24 @@ mod tests {
         let slugs: Vec<&str> = options.iter().map(|o| o["slug"].as_str().unwrap()).collect();
         assert_eq!(slugs, ["small", "big"]);
         assert_eq!(options[0]["sizeLabel"], "8 x 10");
+    }
+
+    #[test]
+    fn shipping_options_carry_their_descriptions() {
+        let rate = json!({ "rateId": "shr_1", "label": "Local pickup", "amountCents": 0, "currency": "cad" });
+        let site = json!({ "store": { "shippingOptions": [
+            { "label": "Local pickup", "amountCents": 0, "description": "From the studio.", "stripe": rate },
+            { "label": "Canadian shipping", "amountCents": 2000 },
+        ] } });
+        let summary = shipping_summary(&site);
+        assert_eq!(summary[0]["description"], "From the studio.");
+        assert!(summary[0].get("stripe").is_none());
+        assert!(summary[1].get("description").is_none());
+        assert_eq!(shipping_option(&site, "shr_1").and_then(|o| o.description).as_deref(), Some("From the studio."));
+
+        // Saved without a description, there's no empty field in the site document.
+        let plain = Shipping { label: "Canadian shipping".into(), amount_cents: 2000, ..Default::default() };
+        assert!(serde_json::to_value(&plain).unwrap().get("description").is_none());
     }
 
     #[test]

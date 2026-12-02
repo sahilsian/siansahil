@@ -11,7 +11,7 @@ use super::{site_for, DashboardConfig, SignedIn};
 use crate::content::{tenant_exists, upsert_document, DocType, DocumentKey, TenantId, SITE_KEY};
 use crate::dashboard::orders::{copies_sold, is_sold_out};
 use crate::dashboard::prints::{
-    build_print, display_name, is_coming_soon, shipping_countries, shipping_options, shipping_rate_ids, success_url, sync,
+    build_print, display_name, is_coming_soon, shipping_countries, shipping_options, shipping_rate_ids, shipping_summary, success_url, sync,
     PrintInput, PrintStripe, Shipping, MAX_SHIPPING_OPTIONS,
     ShippingRate, Wanted,
 };
@@ -42,7 +42,7 @@ pub async fn list(
         "stripeConfigured": stripe.account(&tenant).is_some(),
         "stripeTestMode": stripe.is_offline_for(&tenant),
         "currency": currency_of(&site_doc).to_uppercase(),
-        "shipping": shipping_options(&site_doc).iter().map(|s| json!({ "label": s.label, "amountCents": s.amount_cents })).collect::<Vec<_>>(),
+        "shipping": shipping_summary(&site_doc),
         // Sales are recorded only when the site's Stripe webhook secret is set.
         "ordersConnected": stripe.webhook_secret(&tenant).is_some(),
     })))
@@ -279,9 +279,15 @@ pub struct ShippingRequest {
 pub struct ShippingInput {
     label: String,
     amount_cents: i64,
+    /// Shown with the option on the website, e.g. where to pick up.
+    #[serde(default)]
+    description: Option<String>,
 }
 
-/// PUT /sites/{site}/shipping { shipping: [{ label, amountCents }, ...] }
+/// Longest shipping option description.
+const MAX_SHIPPING_DESCRIPTION: usize = 500;
+
+/// PUT /sites/{site}/shipping { shipping: [{ label, amountCents, description? }, ...] }
 ///   → { shipping, updated, failed: [names], note? }
 /// Sets the site's shipping options (e.g. Canadian shipping $20, Hand delivery, Free
 /// local pickup), then remakes every print's payment link with them.
@@ -300,7 +306,7 @@ pub async fn save_shipping(
     if body.shipping.len() > MAX_SHIPPING_OPTIONS {
         return Err(ApiError::BadRequest(format!("Stripe shows at most {MAX_SHIPPING_OPTIONS} shipping options.")));
     }
-    let mut wanted: Vec<(String, i64)> = Vec::new();
+    let mut wanted: Vec<(String, i64, Option<String>)> = Vec::new();
     for input in &body.shipping {
         let label = input.label.trim();
         if label.is_empty() || label.chars().count() > 100 {
@@ -309,10 +315,16 @@ pub async fn save_shipping(
         if !(0..=100_000).contains(&input.amount_cents) {
             return Err(ApiError::BadRequest(format!("“{label}” must cost between $0 and $1,000.")));
         }
-        if wanted.iter().any(|(l, _)| l.eq_ignore_ascii_case(label)) {
+        if wanted.iter().any(|(l, _, _)| l.eq_ignore_ascii_case(label)) {
             return Err(ApiError::BadRequest(format!("Two shipping options are both called “{label}”.")));
         }
-        wanted.push((label.to_string(), input.amount_cents));
+        let description = input.description.as_deref().map(str::trim).filter(|d| !d.is_empty());
+        if description.is_some_and(|d| d.chars().count() > MAX_SHIPPING_DESCRIPTION) {
+            return Err(ApiError::BadRequest(format!(
+                "The description for “{label}” is too long (up to {MAX_SHIPPING_DESCRIPTION} characters)."
+            )));
+        }
+        wanted.push((label.to_string(), input.amount_cents, description.map(str::to_string)));
     }
 
     let mut tx = pool.begin().await?;
@@ -327,9 +339,9 @@ pub async fn save_shipping(
         .collect();
 
     // A Stripe shipping rate can't be edited: keep one whose name and price are unchanged,
-    // make a new one otherwise.
+    // make a new one otherwise. (The description isn't in Stripe, so it never needs a new rate.)
     let mut options: Vec<Shipping> = Vec::new();
-    for (label, amount) in &wanted {
+    for (label, amount, description) in &wanted {
         let same = old_rates.iter().find(|r| &r.label == label && r.amount_cents == *amount && r.currency == currency);
         let rate = match (same, &account) {
             (Some(rate), _) => Some(rate.clone()),
@@ -339,7 +351,7 @@ pub async fn save_shipping(
             }
             (None, None) => None,
         };
-        options.push(Shipping { label: label.clone(), amount_cents: *amount, stripe: rate });
+        options.push(Shipping { label: label.clone(), amount_cents: *amount, description: description.clone(), stripe: rate });
     }
     if site_doc["store"].is_null() {
         site_doc["store"] = json!({});
@@ -377,7 +389,7 @@ pub async fn save_shipping(
     };
     tracing::info!(options = options.len(), updated, failed = failed.len(), "Shipping saved");
     Ok(HttpResponse::Ok().json(json!({
-        "shipping": options.iter().map(|s| json!({ "label": s.label, "amountCents": s.amount_cents })).collect::<Vec<_>>(),
+        "shipping": shipping_summary(&site_doc),
         "updated": updated,
         "failed": failed,
         "note": note,

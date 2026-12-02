@@ -61,6 +61,9 @@ export interface SiteLabels {
     printsAvailable?: string;
     /** Painting page line under the description when the original can't be bought. */
     originalUnavailable?: string;
+    /** Print page: heading over the shipping options ("Shipping & pickup"), and "Free" for a free one. */
+    shippingOptions?: string;
+    free?: string;
     /** Print page: the quantity picker and its buttons. */
     quantity?: string;
     decreaseQuantity?: string;
@@ -316,6 +319,13 @@ export interface PrintLink {
     comingSoon?: boolean;
 }
 
+/** A shipping option offered at checkout, e.g. "Free local pickup" with where to pick up. */
+export interface ShippingOption {
+    label: string;
+    amountCents: number;
+    description?: string | null;
+}
+
 /** A finished checkout, for the thank-you page (GET /checkout/{site}/sessions/{id}). */
 export interface OrderConfirmation {
     /** Short order reference, e.g. "A1B2C3D4". */
@@ -328,6 +338,8 @@ export interface OrderConfirmation {
     shippingCents: number;
     /** The shipping option chosen, e.g. "Free local pickup". */
     shippingMethod?: string | null;
+    /** That option's description, e.g. where to pick up. */
+    shippingDescription?: string | null;
     taxCents: number;
     totalCents: number;
     email: string | null;
@@ -370,6 +382,8 @@ export interface PrintDoc extends PrintLink {
     options?: PrintOption[];
     /** Print page only: most copies one checkout may buy (what's left of a limited edition, capped). */
     maxQuantity?: number;
+    /** Print page only: the shipping options buyers choose from at checkout, in order. */
+    shipping?: ShippingOption[];
     /** "Mount Pleasant | Archival Limited Edition 24 x 36" */
     name: string;
     artwork: { slug: string; title: string; image: Image | null };
