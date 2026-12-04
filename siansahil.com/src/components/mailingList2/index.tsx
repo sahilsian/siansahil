@@ -1,9 +1,9 @@
-import {FormEvent, useState} from "react";
+import {FormEvent, useId, useState} from "react";
 import {useSite} from "@/contexts/site/siteContext.tsx";
 import {subscribeToMailingList} from "@/lib/api/client.ts";
 
 interface MailingList2Props {
-    /** Placeholder in the email field. */
+    /** Placeholder in the email field (default "hello@world.com"). */
     placeholder?: string
     className?: string
 }
@@ -19,6 +19,9 @@ const MailingList2 = ({placeholder, className = ""}: MailingList2Props) => {
     const [email, setEmail] = useState("")
     const [mode, setMode] = useState<Mode>("idle")
     const disabled = mode === "pending" || mode === "success"
+    const inputId = useId()
+    // The title over the field (the site label was its placeholder before).
+    const title = labels.notifyPlaceholder ?? "Get notified when this drops"
 
     const submit = async (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault()
@@ -33,6 +36,9 @@ const MailingList2 = ({placeholder, className = ""}: MailingList2Props) => {
 
     return (
         <div className={`w-full max-w-[28rem] space-y-2 ${className}`}>
+            <label htmlFor={inputId} className="block font-serif text-[0.95rem] font-semibold text-[color:var(--color-text)]">
+                {title}
+            </label>
             <form onSubmit={submit} className="flex h-12 gap-2">
                 <input
                     type="email"
@@ -40,8 +46,8 @@ const MailingList2 = ({placeholder, className = ""}: MailingList2Props) => {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     disabled={disabled}
-                    placeholder={placeholder ?? labels.notifyPlaceholder ?? "Get notified when this drops"}
-                    aria-label={placeholder ?? labels.notifyPlaceholder ?? "Get notified when this drops"}
+                    id={inputId}
+                    placeholder={placeholder ?? "hello@world.com"}
                     className="min-w-0 flex-1 rounded-md border-2 border-[color:var(--color-text)] bg-[color:var(--color-surface)] px-4 font-serif text-[0.95rem] text-[color:var(--color-text)] outline-none disabled:opacity-50"
                 />
                 <button

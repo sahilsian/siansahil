@@ -4,6 +4,7 @@ import Typography from "@/components/typography";
 import Breadcrumb from "@/components/breadcrumb";
 import RichText from "@/components/richText";
 import InquiryButton from "@/components/inquiryDialog";
+import MailingList2 from "@/components/mailingList2";
 import {useSite} from "@/contexts/site/siteContext.tsx";
 import {formatPrice} from "@/lib/store";
 import {getFontStyles} from "@/components/typography/fonts.ts";
@@ -116,7 +117,12 @@ const PrintLayout = ({print, tabs = [], faq}: {print: PrintDoc; tabs?: Tab[]; fa
     );
 };
 
-/** Quantity + Purchase when it's on sale; otherwise Sold out, Coming soon or Inquire. */
+/** The print's drop dates etc., under Purchase / Coming soon (line breaks kept). */
+const DropDescription = ({text}: {text?: string}) =>
+    text?.trim() ? <p className={`${getFontStyles("p")} whitespace-pre-line`}>{text.trim()}</p> : null;
+
+/** Quantity + Purchase when it's on sale; otherwise Sold out, Coming soon or Inquire.
+ *  Under Purchase / Coming soon: the print drop description, then (coming soon) the signup. */
 const PurchaseRow = ({print}: {print: PrintDoc}) => {
     const {labels} = useSite();
     const max = Math.max(0, print.maxQuantity ?? 1);
@@ -128,7 +134,14 @@ const PurchaseRow = ({print}: {print: PrintDoc}) => {
         return <p className={`${getFontStyles("p")} font-semibold text-[var(--color-sold)]`}>{labels.soldOut ?? "Sold out"}</p>;
     }
     if (print.comingSoon) {
-        return <button type="button" disabled className={`${OUTLINE_BUTTON} self-start`}>{labels.comingSoon ?? "Coming soon"}</button>;
+        return (
+            // Same gap as the column above (description → Coming soon → signup).
+            <div className="flex flex-col items-start gap-6">
+                <button type="button" disabled className={OUTLINE_BUTTON}>{labels.comingSoon ?? "Coming soon"}</button>
+                <DropDescription text={print.dropDescription} />
+                <MailingList2 />
+            </div>
+        );
     }
     if (!print.purchasable) {
         return <InquiryButton title={printListName(print)} kind={"print"} label={labels.inquire ?? "Inquire"} className={`${OUTLINE_BUTTON} self-start`} />;
@@ -159,6 +172,7 @@ const PurchaseRow = ({print}: {print: PrintDoc}) => {
                 </button>
             </div>
             {problem && <p role="alert" className="text-[0.95rem] text-[var(--color-sold)]">{problem}</p>}
+            {print.dropDescription?.trim() && <div className="pt-3"><DropDescription text={print.dropDescription} /></div>}
         </div>
     );
 };

@@ -60,7 +60,7 @@ export interface SiteLabels {
     buy?: string;
     /** Prints not on sale yet (an upcoming drop), in place of Buy. */
     comingSoon?: string;
-    /** Print page, under Coming soon: the notify-me email field, its button and the thank-you line. */
+    /** Print page, under Coming soon: the title over the notify-me email field, its button and the thank-you line. */
     notifyPlaceholder?: string;
     notifySubmit?: string;
     notifySuccess?: string;
@@ -331,6 +331,8 @@ export interface PrintLink {
     soldOut?: boolean;
     /** Shown, but not buyable until the drop (no `buyUrl`). */
     comingSoon?: boolean;
+    /** Under Purchase / Coming soon, e.g. "Only available from June 1 to June 14." */
+    dropDescription?: string;
     /** The painting's default print: what its Prints button opens. */
     isDefault?: boolean;
 }

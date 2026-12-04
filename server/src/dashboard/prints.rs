@@ -46,6 +46,9 @@ pub struct PrintInput {
     /// Shown but not buyable yet (a drop being prepared). The dashboard starts new prints with it on.
     #[serde(default)]
     pub coming_soon: bool,
+    /// Shown under Purchase / Coming soon, e.g. "Only available from June 1 to June 14."
+    #[serde(default)]
+    pub drop_description: String,
 }
 
 /// A print whose drop hasn't happened yet.
@@ -164,6 +167,13 @@ pub fn build_print(slug: &str, input: &PrintInput, existing: Option<&Value>, med
         doc.remove("description");
     } else {
         doc.insert("description".into(), json!(description));
+    }
+
+    let drop_description = text("Print drop description", &input.drop_description, 0, 2_000)?;
+    if drop_description.is_empty() {
+        doc.remove("dropDescription");
+    } else {
+        doc.insert("dropDescription".into(), json!(drop_description));
     }
 
     if input.images.len() > MAX_IMAGES {
@@ -495,6 +505,13 @@ mod tests {
         assert_eq!(doc["title"], "Archival Limited Edition");
         assert_eq!(doc["editionSize"], 15);
         assert_eq!(doc["forSale"], true);
+        assert!(doc.get("dropDescription").is_none(), "none given");
+        let mut with_drop = input();
+        with_drop.drop_description = " Only available June 1 to 14. ".into();
+        let doc = build_print("mp-archival", &with_drop, Some(&doc), BASE).unwrap();
+        assert_eq!(doc["dropDescription"], "Only available June 1 to 14.");
+        let doc = build_print("mp-archival", &input(), Some(&doc), BASE).unwrap();
+        assert!(doc.get("dropDescription").is_none(), "cleared");
         assert_eq!(display_name(&doc, "Mount Pleasant"), "Mount Pleasant | Archival Limited Edition 24 x 36");
         assert_eq!(size_label(&json!({ "width": 8.5, "height": 11 })), "8.5 x 11");
     }

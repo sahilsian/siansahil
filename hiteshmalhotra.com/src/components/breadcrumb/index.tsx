@@ -11,7 +11,7 @@ export interface Crumb {
 
 /** "Gallery › Girl › Prints" — every crumb but the last is a link. */
 const Breadcrumb = ({items}: {items: Crumb[]}) => (
-    <nav aria-label="Breadcrumb" className="font-serif text-[1rem]">
+    <nav aria-label="Breadcrumb" className="font-serif text-[0.8rem] md:text-[1rem]">
         <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {items.map((item, i) => (
                 <Fragment key={`${item.label}-${i}`}>

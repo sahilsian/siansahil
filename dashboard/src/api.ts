@@ -176,6 +176,8 @@ export interface Print {
   forSale: boolean;
   /** Shown on the website but not buyable yet (a drop being prepared). */
   comingSoon?: boolean;
+  /** Under Purchase / Coming soon, e.g. "Only available from June 1 to June 14." */
+  dropDescription?: string;
   /** Every copy of the limited edition has sold. */
   soldOut?: boolean;
   stripe?: { active?: boolean; paymentLinkUrl?: string | null };
@@ -251,6 +253,7 @@ export interface PrintInput {
   images: Image[];
   forSale: boolean;
   comingSoon: boolean;
+  dropDescription: string;
 }
 
 export interface PrintList {

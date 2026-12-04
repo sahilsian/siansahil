@@ -334,6 +334,7 @@ interface Draft {
   images: Image[];
   forSale: boolean;
   comingSoon: boolean;
+  dropDescription: string;
 }
 
 const TITLE_IDEAS = ["Archival Limited Edition", "Open Edition", "Giclée Print", "Canvas Print", "Signed Print"];
@@ -354,6 +355,7 @@ function toDraft(print: Print | null, painting: string, artworks: Artwork[]): Dr
       forSale: true,
       // New prints start as part of an upcoming drop.
       comingSoon: true,
+      dropDescription: "",
     };
   }
   return {
@@ -368,6 +370,7 @@ function toDraft(print: Print | null, painting: string, artworks: Artwork[]): Dr
     images: print.images ?? [],
     forSale: print.forSale,
     comingSoon: print.comingSoon ?? false,
+    dropDescription: print.dropDescription ?? "",
   };
 }
 
@@ -493,7 +496,7 @@ function PrintForm({
       editionSize = Number(draft.edition);
       if (!Number.isInteger(editionSize) || editionSize < 1) return "The number of copies must be a whole number, or leave it empty for an open edition.";
     }
-    return { painting: draft.painting, title: draft.title.trim(), size: { width, height }, editionSize, priceCents, description: draft.description, images: draft.images, forSale: draft.forSale, comingSoon: draft.comingSoon };
+    return { painting: draft.painting, title: draft.title.trim(), size: { width, height }, editionSize, priceCents, description: draft.description, images: draft.images, forSale: draft.forSale, comingSoon: draft.comingSoon, dropDescription: draft.dropDescription.trim() };
   };
 
   const save = async () => {
@@ -651,6 +654,18 @@ function PrintForm({
               <span className="block text-stone-500">Shown on the website as "Coming soon" and can't be bought yet. Switch off and save to launch the drop.</span>
             </span>
           </label>
+          <Field label="Print drop description" hint="Shown under the Purchase or Coming soon button, e.g. “This print is only available from June 1 to June 14.” Leave empty to show nothing.">
+            {(id) => (
+              <TextArea
+                id={id}
+                rows={2}
+                maxLength={2000}
+                placeholder="This print will only be available between June 1 and June 14."
+                value={draft.dropDescription}
+                onChange={(e) => update({ dropDescription: e.target.value })}
+              />
+            )}
+          </Field>
           {!isNew && painting && (
             <label className={`flex min-h-11 items-start gap-3 rounded-lg px-1 py-2 ${print?.forSale ? "cursor-pointer hover:bg-stone-50" : "opacity-60"}`}>
               <input
