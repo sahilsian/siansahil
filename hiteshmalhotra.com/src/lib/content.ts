@@ -141,7 +141,8 @@ export function toProduct(doc: ProductDoc): Product {
         shopifyHandle: doc.shopifyHandle,
         availability: doc.availability,
         store: doc.store,
-        prints: (doc.prints ?? []).map((print) => ({ ...print, isDefault: print.slug === doc.defaultPrint })),
+        // No Prints button when it's switched off in the dashboard (the prints stay on /prints).
+        prints: doc.hidePrintsButton ? [] : (doc.prints ?? []).map((print) => ({ ...print, isDefault: print.slug === doc.defaultPrint })),
     };
 }
 

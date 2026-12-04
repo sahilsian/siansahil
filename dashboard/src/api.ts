@@ -119,6 +119,8 @@ export interface Artwork {
   store?: ArtworkStore;
   /** The print the website's Prints button opens (absent = automatic). */
   defaultPrint?: string;
+  /** The Prints buttons are switched off for this artwork. */
+  hidePrintsButton?: boolean;
   [key: string]: unknown;
 }
 
@@ -283,6 +285,8 @@ export interface ArtworkInput {
   tabs: { title: string; body: string }[];
   availability?: Availability;
   size?: { width: number; height: number };
+  /** The website's Prints buttons for this artwork (page and gallery card). */
+  showPrintsButton?: boolean;
 }
 
 export interface CollectionInfo {

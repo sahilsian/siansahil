@@ -29,6 +29,9 @@ pub struct ProductInput {
     /// The painting's size in inches; used for the original-size print.
     #[serde(default)]
     pub size: Option<SizeInput>,
+    /// The website's Prints buttons (artwork page, gallery card). Absent = leave as is.
+    #[serde(default)]
+    pub show_prints_button: Option<bool>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -138,6 +141,17 @@ pub fn build_product(
         }
     }
 
+    // Stored as `hidePrintsButton` so every artwork shows the button unless switched off.
+    match input.show_prints_button {
+        Some(true) => {
+            doc.remove("hidePrintsButton");
+        }
+        Some(false) => {
+            doc.insert("hidePrintsButton".into(), json!(true));
+        }
+        None => {}
+    }
+
     Ok(Value::Object(doc))
 }
 
@@ -224,6 +238,14 @@ mod tests {
         assert!(doc.get("material").is_none(), "empty optional text is dropped");
         assert_eq!(doc["images"][0]["name"], "abc.jpg");
         assert_eq!(doc["availability"], json!({ "status": "sold" }));
+        assert!(doc.get("hidePrintsButton").is_none(), "shown by default");
+        let mut hide = input();
+        hide.show_prints_button = Some(false);
+        let hidden = build_product("girl", &hide, Some(&doc), BASE).unwrap();
+        assert_eq!(hidden["hidePrintsButton"], true);
+        assert_eq!(build_product("girl", &input(), Some(&hidden), BASE).unwrap()["hidePrintsButton"], true, "not sent: kept");
+        hide.show_prints_button = Some(true);
+        assert!(build_product("girl", &hide, Some(&hidden), BASE).unwrap().get("hidePrintsButton").is_none());
     }
 
     #[test]

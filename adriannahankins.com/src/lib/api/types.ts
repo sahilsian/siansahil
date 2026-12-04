@@ -317,6 +317,8 @@ export interface ProductDoc {
     prints?: PrintLink[];
     /** The print the Prints button opens, chosen in the dashboard (absent = automatic). */
     defaultPrint?: string;
+    /** The Prints buttons are switched off for this artwork in the dashboard. */
+    hidePrintsButton?: boolean;
 }
 
 /** A print as linked from its painting's page. */

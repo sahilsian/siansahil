@@ -42,6 +42,7 @@ interface Draft {
   price: string;
   label: string;
   collections: string[];
+  showPrintsButton: boolean;
 }
 
 let nextTabKey = 1;
@@ -64,6 +65,7 @@ function toDraft(artwork: Artwork | null, list: ArtworkList): Draft {
       label: "",
       // New artworks go in the main gallery by default.
       collections: list.collections.filter((c) => c.curated && c.id === "gallery").map((c) => c.id),
+      showPrintsButton: true,
     };
   }
   return {
@@ -81,6 +83,7 @@ function toDraft(artwork: Artwork | null, list: ArtworkList): Draft {
     price: artwork.availability?.price ?? "",
     label: artwork.availability?.label ?? "",
     collections: list.collections.filter((c) => c.curated && c.productSlugs.includes(artwork.slug)).map((c) => c.id),
+    showPrintsButton: !artwork.hidePrintsButton,
   };
 }
 
@@ -95,6 +98,7 @@ function toInput(d: Draft): ArtworkInput {
     images: d.images,
     tabs: d.tabs.map(({ title, body }) => ({ title, body })),
     availability: d.status ? { status: d.status, price: d.price || undefined, label: d.label || undefined } : undefined,
+    showPrintsButton: d.showPrintsButton,
   };
 }
 
@@ -481,6 +485,24 @@ function ArtworkForm({ artwork, list }: { artwork: Artwork | null; list: Artwork
           <>
             <StoreCard siteId={site.id} artwork={artwork} submitRef={storeSubmit} onPendingChange={setStorePending} />
             {terms.prints && <PaintingPrints siteId={site.id} painting={artwork.slug} />}
+            {terms.prints && (
+              <Card title="Prints button">
+                <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg px-1 py-2 hover:bg-stone-50">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-5 shrink-0 accent-stone-900"
+                    checked={draft.showPrintsButton}
+                    onChange={(e) => setDraft((d) => ({ ...d, showPrintsButton: e.target.checked }))}
+                  />
+                  <span className="text-sm text-stone-800">
+                    Show prints button
+                    <span className="block text-stone-500">
+                      The Prints button on this {terms.item}'s page and the “Prints available” button on its gallery card. The prints stay on the Prints page either way. Saves with the {terms.item}.
+                    </span>
+                  </span>
+                </label>
+              </Card>
+            )}
           </>
         ) : (
           <Card title="Original and prints">

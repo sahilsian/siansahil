@@ -220,6 +220,12 @@ pub async fn get_collection(
     let id = parse_key(&path.1)?;
     let mut collection = fetch(&pool, &tenant, DocType::Collection, id.as_ref()).await?;
     let products = list_documents(&pool, &tenant, DocType::Product).await?;
+    // Artworks whose Prints button is switched off in the dashboard.
+    let hidden: std::collections::HashSet<String> = products
+        .iter()
+        .filter(|p| p["hidePrintsButton"].as_bool().unwrap_or(false))
+        .filter_map(|p| p["slug"].as_str().map(str::to_string))
+        .collect();
     let defaults: std::collections::HashMap<String, String> = products
         .iter()
         .filter_map(|p| Some((p["slug"].as_str()?.to_string(), p["defaultPrint"].as_str()?.to_string())))
@@ -236,6 +242,7 @@ pub async fn get_collection(
         let first = size_options(&slug, defaults.get(&slug).map(String::as_str), prints.iter())
             .into_iter()
             .find(|o| !o["soldOut"].as_bool().unwrap_or(false) && !o["comingSoon"].as_bool().unwrap_or(false));
+        let first = first.filter(|_| !hidden.contains(&slug));
         summary["printsAvailable"] = json!(first.is_some());
         if let Some(first) = first {
             summary["printSlug"] = first["slug"].clone();
