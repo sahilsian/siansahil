@@ -38,7 +38,8 @@
       "body": "Inria Serif"
     },
     "hero": "cutout",
-    "galleryStatus": false
+    "galleryStatus": false,
+    "productLayout": "stacked"
   },
   "seo": {
     "siteName": "Sahil Sian",

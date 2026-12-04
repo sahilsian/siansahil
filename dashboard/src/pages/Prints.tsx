@@ -257,8 +257,29 @@ export function Prints() {
 /** On an artwork's page in the dashboard: its prints, and a shortcut to make another. */
 export function PaintingPrints({ siteId, painting }: { siteId: string; painting: string }) {
   const { prints, artworks } = usePrintsAndArtworks();
-  const mine = (prints.data?.prints ?? []).filter((p) => p.painting === painting);
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [savingDefault, setSavingDefault] = useState(false);
+  // Same order as the website: limited editions (with a number of copies) first, then smallest first.
+  const mine = (prints.data?.prints ?? [])
+    .filter((p) => p.painting === painting)
+    .sort((a, b) => Number(!!b.editionSize) - Number(!!a.editionSize) || a.size.width * a.size.height - b.size.width * b.size.height);
   const artwork = artworks.data?.artworks.find((a) => a.slug === painting);
+  const onSite = mine.filter((p) => p.forSale);
+  const defaultPrint = onSite.some((p) => p.slug === artwork?.defaultPrint) ? (artwork?.defaultPrint ?? "") : "";
+
+  const chooseDefault = async (slug: string) => {
+    setSavingDefault(true);
+    try {
+      await api.setDefaultPrint(siteId, painting, slug || null);
+      await queryClient.invalidateQueries({ queryKey: ["artworks", siteId] });
+      toast.success(slug ? "Default print saved." : "The Prints button will choose automatically.");
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setSavingDefault(false);
+    }
+  };
   return (
     <Card
       title="Prints"
@@ -279,6 +300,21 @@ export function PaintingPrints({ siteId, painting }: { siteId: string; painting:
             <PrintRow key={`${siteId}/${p.slug}`} print={p} painting={artwork} currency={prints.data?.currency ?? "CAD"} />
           ))}
         </div>
+      )}
+      {onSite.length > 1 && (
+        <Field label="Default print" hint="The print the Prints button on this artwork's page opens. Visitors can still pick the other sizes there.">
+          {(id) => (
+            <Select id={id} value={defaultPrint} disabled={savingDefault} onChange={(e) => chooseDefault(e.target.value)}>
+              <option value="">Automatic (the first one on sale)</option>
+              {onSite.map((p) => (
+                <option key={p.slug} value={p.slug}>
+                  {p.title} · {p.size.width} × {p.size.height} in · {p.editionSize ? `Limited edition of ${p.editionSize}` : "Open edition"}
+                  {p.soldOut ? " (sold out)" : p.comingSoon ? " (coming soon)" : ""}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
       )}
     </Card>
   );

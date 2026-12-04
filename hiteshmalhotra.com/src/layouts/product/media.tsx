@@ -10,9 +10,11 @@ import {useSite} from "@/contexts/site/siteContext.tsx";
 interface MediaProps {
     // First image is the main one; any others show as thumbnails underneath.
     images: StrapiImage[]
+    /** One large picture across the page (theme.productLayout "stacked"): full column width; a painting taller than the screen is cropped to it, centred. */
+    large?: boolean
 }
 
-export const Media = ({images}:MediaProps) => {
+export const Media = ({images, large = false}:MediaProps) => {
     const [selected, setSelected] = useState(0);
     const { labels } = useSite();
     // Index of the slide open in the lightbox, or -1 when closed.
@@ -30,7 +32,9 @@ export const Media = ({images}:MediaProps) => {
                 className={"block w-full cursor-zoom-in"}
                 aria-label={labels.enlargeImage}
             >
-                <Image className={"min-w-[20rem] w-full"} image={current}></Image>
+                {large
+                    ? <Image className={"block w-full h-auto max-h-[85svh]"} objectFit={"cover"} objectPosition={"50% 50%"} image={current}></Image>
+                    : <Image className={"min-w-[20rem] w-full"} image={current}></Image>}
             </button>
 
             {images.length > 1 && (

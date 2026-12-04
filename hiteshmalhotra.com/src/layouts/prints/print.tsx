@@ -10,7 +10,7 @@ import {getFontStyles} from "@/components/typography/fonts.ts";
 import {startPrintCheckout} from "@/lib/api/client.ts";
 import TabbedContent, {type Tab} from "@/components/tabbedContent";
 import PageBlocks from "@/components/renderers/pageBlocks";
-import type {Block, PrintDoc} from "@/lib/api/types.ts";
+import type {Block, PrintDoc, PrintOption} from "@/lib/api/types.ts";
 import PrintGallery from "./gallery.tsx";
 import {printListName} from "./list.tsx";
 
@@ -37,7 +37,12 @@ const PrintLayout = ({print, tabs = [], faq}: {print: PrintDoc; tabs?: Tab[]; fa
     const images = print.images.length > 0 ? print.images : print.artwork.image ? [print.artwork.image] : [];
     const price = formatPrice(print.priceCents, print.currency.toUpperCase(), locale);
     // This print's size first if the server sent no options (an older server).
-    const options = print.options?.length ? print.options : [{slug: print.slug, sizeLabel: print.sizeLabel, priceCents: print.priceCents, soldOut: !!print.soldOut, comingSoon: !!print.comingSoon}];
+    const options: PrintOption[] = print.options?.length ? print.options : [{slug: print.slug, sizeLabel: print.sizeLabel, editionSize: print.editionSize, priceCents: print.priceCents, soldOut: !!print.soldOut, comingSoon: !!print.comingSoon}];
+    /** A print with a number of copies is a limited edition: "Limited edition of 15"; else "Open edition". */
+    const edition = (option: PrintOption) =>
+        option.editionSize
+            ? `${labels.editionOf ?? "Limited edition of"} ${option.editionSize}`
+            : (labels.openEdition ?? "Open edition");
 
     return (
         <>
@@ -80,6 +85,7 @@ const PrintLayout = ({print, tabs = [], faq}: {print: PrintDoc; tabs?: Tab[]; fa
                                 } ${option.soldOut ? "line-through opacity-60" : ""}`}
                             >
                                 {option.sizeLabel}
+                                <span className={"opacity-70"}> · {edition(option)}</span>
                             </Link>
                         );
                     })}

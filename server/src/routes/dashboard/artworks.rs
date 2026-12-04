@@ -218,3 +218,53 @@ pub async fn delete(
     tracing::info!("Artwork deleted");
     Ok(HttpResponse::NoContent().finish())
 }
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DefaultPrintRequest {
+    /// A print of this painting, or null for automatic (the first one on sale).
+    print: Option<String>,
+}
+
+/// PUT /sites/{site}/artworks/{slug}/default-print { print } → { defaultPrint }
+/// The print the artwork page's Prints button opens (stored as the product's `defaultPrint`).
+#[tracing::instrument(name = "Set default print", skip(user, path, body, pool), fields(user = %user.username, site = %path.0, slug = %path.1))]
+pub async fn set_default_print(
+    SignedIn(user): SignedIn,
+    path: web::Path<(String, String)>,
+    body: web::Json<DefaultPrintRequest>,
+    pool: web::Data<PgPool>,
+) -> Result<HttpResponse, ApiError> {
+    let (site, slug) = path.into_inner();
+    let tenant = site_for(&user, &site)?;
+    let slug = parse_slug(&slug)?;
+
+    let mut tx = pool.begin().await?;
+    let mut product = load_product(&mut tx, &tenant, slug.as_ref())
+        .await?
+        .ok_or_else(|| ApiError::NotFound("artwork", slug.as_ref().into()))?;
+    let chosen = match body.print.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+        None => None,
+        Some(print_slug) => {
+            let print: Option<(Value,)> =
+                sqlx::query_as("SELECT data FROM documents WHERE tenant_id = $1 AND doc_type = 'print' AND key = $2")
+                    .bind(tenant.as_ref())
+                    .bind(print_slug)
+                    .fetch_optional(&mut *tx)
+                    .await?;
+            match print {
+                Some((print,)) if print["painting"] == slug.as_ref() => Some(print_slug.to_string()),
+                _ => return Err(ApiError::BadRequest("That print isn't one of this painting's prints.".into())),
+            }
+        }
+    };
+    let doc = product.as_object_mut().ok_or_else(|| ApiError::Internal("product document isn't an object".into()))?;
+    match &chosen {
+        Some(print) => doc.insert("defaultPrint".into(), json!(print)),
+        None => doc.remove("defaultPrint"),
+    };
+    upsert_document(&mut *tx, &tenant, DocType::Product, slug.as_ref(), &product).await?;
+    tx.commit().await?;
+    tracing::info!(default = ?chosen, "Default print set");
+    Ok(HttpResponse::Ok().json(json!({ "defaultPrint": chosen })))
+}

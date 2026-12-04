@@ -806,7 +806,159 @@ async fn an_existing_list_can_be_added_from_the_dashboard() {
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
 
+
+#[actix_web::test]
+async fn list_emails_go_to_each_subscriber_with_their_own_unsubscribe_link() {
+    let app = spawn_app().await;
+    seed_sites(&app).await;
+    let boss = superadmin(&app).await;
+    let artist = editor(&app, &boss).await;
+    artist.post("/sites/acme/mailing-list/add", json!({ "emails": ["a@example.com", "b@example.com"] })).await;
+    Mock::given(method("POST"))
+        .and(path("/emails/batch"))
+        .and(header("Authorization", "Bearer test-resend-key"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": [] })))
+        .mount(&app.email_server)
+        .await;
+    let campaign = json!({
+        "subject": "New print: Sunflowers",
+        "heading": "Sunflowers",
+        "body": "Only **15** copies.",
+        "button": { "label": "Shop the drop", "url": "https://acme.test/prints/sunflowers" }
+    });
+
+    let (status, preview) = artist.post("/sites/acme/mailing-list/campaigns/preview", json!({ "campaign": campaign })).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["recipients"], 2);
+    assert_eq!(preview["testRecipient"], "artist@example.com");
+    assert!(preview["html"].as_str().unwrap().contains("<strong>15</strong>"));
+    let (status, _) = artist.post("/sites/other/mailing-list/campaigns/send", json!({ "campaign": campaign })).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // A test goes only to the editor.
+    let (status, body) = artist.post("/sites/acme/mailing-list/campaigns/test", json!({ "campaign": campaign })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["to"], "artist@example.com");
+
+    let (status, body) = artist.post("/sites/acme/mailing-list/campaigns/send", json!({ "campaign": campaign })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!((body["recipients"].as_i64(), body["failed"].as_i64()), (Some(2), Some(0)));
+    // A double click doesn't send it twice.
+    let (status, _) = artist.post("/sites/acme/mailing-list/campaigns/send", json!({ "campaign": campaign })).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    let batches: Vec<Value> = app
+        .email_server
+        .received_requests()
+        .await
+        .unwrap_or_default()
+        .iter()
+        .filter(|r| r.url.path() == "/emails/batch")
+        .map(|r| serde_json::from_slice(&r.body).unwrap())
+        .collect();
+    assert_eq!(batches.len(), 2, "the test, then the list");
+    assert_eq!(batches[0][0]["to"], json!(["artist@example.com"]));
+    assert_eq!(batches[0][0]["subject"], "[Test] New print: Sunflowers");
+    let list = batches[1].as_array().unwrap();
+    assert_eq!(list.len(), 2);
+    let mut links = Vec::new();
+    for email in list {
+        assert_eq!(email["to"].as_array().unwrap().len(), 1, "nobody sees anyone else's address");
+        assert_eq!(email["from"], "acme art <onboarding@resend.dev>");
+        let header = email["headers"]["List-Unsubscribe"].as_str().unwrap();
+        let link = header.trim_start_matches('<').trim_end_matches('>').to_string();
+        assert!(email["html"].as_str().unwrap().contains(&link), "the footer has the same link");
+        assert_eq!(email["headers"]["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
+        links.push((email["to"][0].as_str().unwrap().to_string(), link));
+    }
+    assert_ne!(links[0].1, links[1].1, "each subscriber has their own link");
+
+    // Opening the link asks first; the button (or one click from the inbox) unsubscribes.
+    let (who, link) = &links[0];
+    let page = reqwest::get(link).await.unwrap().text().await.unwrap();
+    assert!(page.contains("Unsubscribe?"));
+    let (_, list) = artist.get("/sites/acme/mailing-list").await;
+    assert_eq!(list["subscribers"].as_array().unwrap().len(), 2, "opening the page alone changes nothing");
+    let done = reqwest::Client::new().post(link).body("List-Unsubscribe=One-Click").send().await.unwrap();
+    assert_eq!(done.status(), StatusCode::OK);
+    assert!(done.text().await.unwrap().contains("unsubscribed"));
+    let (_, list) = artist.get("/sites/acme/mailing-list").await;
+    let left: Vec<&str> = list["subscribers"].as_array().unwrap().iter().map(|s| s["email"].as_str().unwrap()).collect();
+    assert_eq!(left.len(), 1);
+    assert!(!left.contains(&who.as_str()));
+
+    let (_, history) = artist.get("/sites/acme/mailing-list/campaigns").await;
+    assert_eq!(history["campaigns"][0]["subject"], "New print: Sunflowers");
+    assert_eq!(history["campaigns"][0]["recipients"], 2);
+    assert_eq!(history["campaigns"][0]["sentBy"], "artist");
+}
+
+#[actix_web::test]
+async fn a_list_email_needs_a_subject_and_safe_links() {
+    let app = spawn_app().await;
+    seed_sites(&app).await;
+    let boss = superadmin(&app).await;
+    let artist = editor(&app, &boss).await;
+    artist.post("/sites/acme/mailing-list/add", json!({ "emails": ["a@example.com"] })).await;
+    for campaign in [
+        json!({ "subject": " ", "body": "Hi" }),
+        json!({ "subject": "Hi", "body": "Hi", "button": { "label": "Go", "url": "javascript:alert(1)" } }),
+        // The site has no web address, so a site path can't be made absolute.
+        json!({ "subject": "Hi", "body": "Hi", "image": { "url": "/media/a.jpg" } }),
+    ] {
+        let (status, body) = artist.post("/sites/acme/mailing-list/campaigns/send", json!({ "campaign": campaign })).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    }
+    assert!(app.email_server.received_requests().await.unwrap_or_default().iter().all(|r| r.url.path() != "/emails/batch"));
+}
+
 // ---------------------------------------------------------------- prints
+
+
+#[actix_web::test]
+async fn a_painting_can_have_a_default_print_and_limited_editions_come_first() {
+    let app = spawn_app().await;
+    seed_sites(&app).await;
+    mount_fake_stripe(&app).await;
+    let boss = superadmin(&app).await;
+    let artist = editor(&app, &boss).await;
+    let small_open = json!({ "painting": "old", "title": "Open Edition", "size": { "width": 8, "height": 10 }, "priceCents": 4000 });
+    let big_limited =
+        json!({ "painting": "old", "title": "Archival Limited Edition", "size": { "width": 24, "height": 36 }, "editionSize": 15, "priceCents": 18000 });
+    for (slug, print) in [("old-open", small_open), ("old-limited", big_limited)] {
+        let (status, body) = artist.post("/sites/acme/prints", json!({ "slug": slug, "print": print })).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+    }
+    let get = |path: String| async move { reqwest::get(path).await.unwrap().json::<Value>().await.unwrap() };
+    let product = || get(format!("{}/api/v1/content/acme/products/old", app.address));
+    let slugs = |list: &Value| list.as_array().unwrap().iter().map(|p| p["slug"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+
+    // Limited editions first, even though bigger.
+    let painting = product().await;
+    assert_eq!(slugs(&painting["prints"]), ["old-limited", "old-open"]);
+    assert!(painting.get("defaultPrint").is_none());
+    let print_page = get(format!("{}/api/v1/content/acme/prints/old-open", app.address)).await;
+    assert_eq!(slugs(&print_page["options"]), ["old-limited", "old-open"]);
+    assert_eq!(slugs(&get(format!("{}/api/v1/content/acme/prints", app.address)).await), ["old-limited", "old-open"]);
+
+    let (status, body) = artist.put("/sites/acme/artworks/old/default-print", json!({ "print": "old-open" })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(product().await["defaultPrint"], "old-open");
+    // Saving the artwork keeps it.
+    let (_, list) = artist.get("/sites/acme/artworks").await;
+    assert_eq!(list["artworks"].as_array().unwrap().iter().find(|a| a["slug"] == "old").unwrap()["defaultPrint"], "old-open");
+
+    // Only this painting's prints, only your own site.
+    let (status, _) = artist.put("/sites/acme/artworks/old/default-print", json!({ "print": "nope" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = artist.put("/sites/other/artworks/old/default-print", json!({ "print": null })).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Back to automatic.
+    let (status, _) = artist.put("/sites/acme/artworks/old/default-print", json!({ "print": null })).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(product().await.get("defaultPrint").is_none());
+}
 
 #[actix_web::test]
 async fn prints_are_their_own_listings_linked_to_a_painting() {
@@ -1078,8 +1230,9 @@ async fn the_print_page_buys_several_copies_and_counts_them_against_the_edition(
     assert_eq!(page["purchasable"], true);
     assert_eq!(page["maxQuantity"], 3);
     let sizes: Vec<&str> = page["options"].as_array().unwrap().iter().map(|o| o["sizeLabel"].as_str().unwrap()).collect();
-    assert_eq!(sizes, ["8 x 10", "24 x 36"]);
-    assert_eq!(page["options"][0]["comingSoon"], true);
+    assert_eq!(sizes, ["24 x 36", "8 x 10"], "the limited edition first");
+    assert_eq!(page["options"][1]["comingSoon"], true);
+    assert_eq!(page["options"][0]["editionSize"], 3);
 
     // More than are left is refused; two copies start a Stripe checkout for two.
     assert_eq!(start_checkout(&app, "old-big", 4).await.0, StatusCode::BAD_REQUEST);

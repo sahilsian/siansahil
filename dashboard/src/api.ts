@@ -117,6 +117,8 @@ export interface Artwork {
   /** The painting's own size, in inches. */
   size?: { width: number; height: number; unit: "in" };
   store?: ArtworkStore;
+  /** The print the website's Prints button opens (absent = automatic). */
+  defaultPrint?: string;
   [key: string]: unknown;
 }
 
@@ -270,6 +272,27 @@ export interface ArtworkList {
   categories: string[];
 }
 
+/** An email to the mailing list (e.g. a print drop). The body uses the websites' rich-text markdown. */
+export interface Campaign {
+  subject: string;
+  preheader: string;
+  heading: string;
+  body: string;
+  image: { url: string; alt: string } | null;
+  button: { label: string; url: string } | null;
+}
+
+/** An email already sent to the list. */
+export interface CampaignRecord {
+  id: string;
+  subject: string;
+  content: Campaign;
+  sentBy: string;
+  recipients: number;
+  failed: number;
+  sentAt: string;
+}
+
 export interface UserListing {
   id: string;
   username: string;
@@ -314,6 +337,19 @@ export const api = {
     request<{ added: number; alreadySubscribed: number; invalid: string[] }>("POST", `${site(siteId)}/mailing-list/add`, { emails }),
   removeSubscriber: (siteId: string, email: string) =>
     request<void>("POST", `${site(siteId)}/mailing-list/remove`, { email }),
+  campaigns: (siteId: string) => request<{ campaigns: CampaignRecord[] }>("GET", `${site(siteId)}/mailing-list/campaigns`),
+  previewCampaign: (siteId: string, campaign: Campaign) =>
+    request<{ html: string; subject: string; recipients: number; testRecipient: string | null }>(
+      "POST",
+      `${site(siteId)}/mailing-list/campaigns/preview`,
+      { campaign },
+    ),
+  sendTestCampaign: (siteId: string, campaign: Campaign) =>
+    request<{ to: string }>("POST", `${site(siteId)}/mailing-list/campaigns/test`, { campaign }),
+  sendCampaign: (siteId: string, campaign: Campaign) =>
+    request<{ id: string; recipients: number; failed: number }>("POST", `${site(siteId)}/mailing-list/campaigns/send`, {
+      campaign,
+    }),
 
   storeSettings: (siteId: string) => request<StoreSettings>("GET", `${site(siteId)}/store`),
   saveStoreSettings: (
@@ -328,6 +364,10 @@ export const api = {
     }),
 
   prints: (siteId: string) => request<PrintList>("GET", `${site(siteId)}/prints`),
+  setDefaultPrint: (siteId: string, painting: string, print: string | null) =>
+    request<{ defaultPrint: string | null }>("PUT", `${site(siteId)}/artworks/${encodeURIComponent(painting)}/default-print`, {
+      print,
+    }),
   createPrint: (siteId: string, slug: string, print: PrintInput) =>
     request<{ print: Print; note?: string | null }>("POST", `${site(siteId)}/prints`, { slug, print }),
   updatePrint: (siteId: string, slug: string, print: PrintInput) =>

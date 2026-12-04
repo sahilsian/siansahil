@@ -17,6 +17,10 @@
 //!   GET    /api/v1/dashboard/sites/{siteId}/mailing-list
 //!   POST   /api/v1/dashboard/sites/{siteId}/mailing-list/add         { emails } (import an existing list)
 //!   POST   /api/v1/dashboard/sites/{siteId}/mailing-list/remove      { email }
+//!   GET    /api/v1/dashboard/sites/{siteId}/mailing-list/campaigns   emails sent to the list
+//!   POST   /api/v1/dashboard/sites/{siteId}/mailing-list/campaigns/preview  { campaign } → { html, … }
+//!   POST   /api/v1/dashboard/sites/{siteId}/mailing-list/campaigns/test     { campaign } (to yourself)
+//!   POST   /api/v1/dashboard/sites/{siteId}/mailing-list/campaigns/send     { campaign } (to everyone)
 //!   GET    /api/v1/dashboard/sites/{siteId}/store                    print sizes + whether Stripe is set up
 //!   PUT    /api/v1/dashboard/sites/{siteId}/store                    { printSizes }
 //!   GET    /api/v1/dashboard/sites/{siteId}/prints
@@ -25,6 +29,7 @@
 //!   DELETE /api/v1/dashboard/sites/{siteId}/prints/{slug}
 //!   PUT    /api/v1/dashboard/sites/{siteId}/artworks/{slug}/store    { originalAvailable } (original by inquiry)
 //!   DELETE /api/v1/dashboard/sites/{siteId}/artworks/{slug}/store    (Remove from store)
+//!   PUT    /api/v1/dashboard/sites/{siteId}/artworks/{slug}/default-print  { print } (what the Prints button opens)
 //!   GET    /api/v1/dashboard/admin/accounts                          (superadmin)
 //!   POST   /api/v1/dashboard/admin/users                             { username, password, siteId, email? } (superadmin)
 //!   PUT    /api/v1/dashboard/admin/users/{id}/password               { password } (superadmin)
@@ -140,6 +145,10 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
         .route("/sites/{site}/mailing-list", web::get().to(mailing_list::list))
         .route("/sites/{site}/mailing-list/add", web::post().to(mailing_list::add))
         .route("/sites/{site}/mailing-list/remove", web::post().to(mailing_list::remove))
+        .route("/sites/{site}/mailing-list/campaigns", web::get().to(mailing_list::campaigns))
+        .route("/sites/{site}/mailing-list/campaigns/preview", web::post().to(mailing_list::preview))
+        .route("/sites/{site}/mailing-list/campaigns/test", web::post().to(mailing_list::send_test))
+        .route("/sites/{site}/mailing-list/campaigns/send", web::post().to(mailing_list::send))
         .service(
             web::resource("/sites/{site}/store")
                 .route(web::get().to(store::settings))
@@ -155,6 +164,7 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
                 .route(web::put().to(prints::update))
                 .route(web::delete().to(prints::delete)),
         )
+        .route("/sites/{site}/artworks/{slug}/default-print", web::put().to(artworks::set_default_print))
         .route("/sites/{site}/shipping", web::put().to(prints::save_shipping))
         .route("/sites/{site}/orders", web::get().to(orders::list))
         .route("/sites/{site}/orders/{id}", web::put().to(orders::update))

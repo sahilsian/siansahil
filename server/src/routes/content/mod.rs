@@ -18,7 +18,9 @@ use crate::content::{
     DocumentKey, DocumentLookup, TenantId, SITE_KEY,
 };
 use crate::dashboard::orders::copies_sold;
-use crate::dashboard::prints::{is_coming_soon, max_quantity, public_print, shipping_summary, size_label, size_options};
+use crate::dashboard::prints::{
+    is_coming_soon, is_limited, max_quantity, print_order, public_print, shipping_summary, size_label, size_options,
+};
 use crate::routes::error::ApiError;
 
 /// Short shared caching: heads/CDNs reuse a response for a minute and may
@@ -99,11 +101,22 @@ pub async fn get_product(path: web::Path<(String, String)>, pool: web::Data<PgPo
     let tenant = parse_tenant(&path.0)?;
     let slug = parse_key(&path.1)?;
     let mut product = fetch(&pool, &tenant, DocType::Product, slug.as_ref()).await?;
-    // Prints of this painting that are for sale: { slug, title, size, sizeLabel, editionSize?, soldOut?, comingSoon? }.
-    let prints: Vec<Value> = list_documents(&pool, &tenant, DocType::Print)
+    // Prints of this painting that are for sale, limited editions first:
+    // { slug, title, size, sizeLabel, editionSize?, soldOut?, comingSoon? }.
+    let mut for_sale: Vec<Value> = list_documents(&pool, &tenant, DocType::Print)
         .await?
         .into_iter()
         .filter(|p| p["painting"] == slug.as_ref() && p["forSale"].as_bool().unwrap_or(false))
+        .collect();
+    for_sale.sort_by(print_order);
+    // `defaultPrint` (what the Prints button opens) only while that print is on the site.
+    if !for_sale.iter().any(|p| p["slug"] == product["defaultPrint"]) {
+        if let Some(doc) = product.as_object_mut() {
+            doc.remove("defaultPrint");
+        }
+    }
+    let prints: Vec<Value> = for_sale
+        .into_iter()
         .map(|p| {
             let mut out = json!({ "slug": p["slug"], "title": p["title"], "size": p["size"], "sizeLabel": size_label(&p["size"]) });
             if let Some(n) = p.get("editionSize") {
@@ -137,8 +150,15 @@ pub async fn list_prints(tenant_id: web::Path<String>, pool: web::Data<PgPool>) 
         .filter(|p| p["forSale"].as_bool().unwrap_or(false))
         .filter_map(|p| products.iter().find(|a| a["slug"] == p["painting"]).map(|a| public_print(p, a)))
         .collect();
+    // By painting; within a painting, limited editions first, then by price.
     prints.sort_by(|a, b| {
-        let key = |p: &Value| (p["artwork"]["title"].as_str().unwrap_or_default().to_lowercase(), p["priceCents"].as_i64().unwrap_or_default());
+        let key = |p: &Value| {
+            (
+                p["artwork"]["title"].as_str().unwrap_or_default().to_lowercase(),
+                !is_limited(p),
+                p["priceCents"].as_i64().unwrap_or_default(),
+            )
+        };
         key(a).cmp(&key(b))
     });
     Ok(ok(Value::Array(prints)))

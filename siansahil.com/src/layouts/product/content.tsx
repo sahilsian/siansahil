@@ -37,6 +37,7 @@ const LINK_CLASS ="underline text-[var(--color-link)] hover:text-[var(--color-li
 export const Content = ({title, description, image, images = [], tabs, store, prints = [], availability}:ContentProps) => {
     const ctx = useAppState()
     const { labels, currency, theme } = useSite()
+    const stacked = theme.productLayout === "stacked"
     const originalAvailable = forSale(store, currency).originalAvailable
     const forSaleText = (prints.length > 0 || originalAvailable)
         ? <ForSaleText title={title} prints={prints} originalAvailable={originalAvailable} />
@@ -49,12 +50,14 @@ export const Content = ({title, description, image, images = [], tabs, store, pr
                 { label: title },
             ]} />
             <Spacer height={"10px"}></Spacer>
-            <div className={"flex gap-10 flex-wrap"}>
-                <div className={'flex-1'}>
-                    <Media images={[image, ...images]}></Media>
+            {/* "stacked": one large picture across the page with the text underneath;
+                otherwise the picture sits beside the text. */}
+            <div className={stacked ? "flex flex-col gap-10" : "flex gap-10 flex-wrap"}>
+                <div className={stacked ? "w-full" : 'flex-1'}>
+                    <Media images={[image, ...images]} large={stacked}></Media>
                 </div>
 
-                <div className={"flex-2"}>
+                <div className={stacked ? "w-full" : "flex-2"}>
                     <div className={'flex items-center gap-3'}>
                         <Typography value={title} level={"2"}></Typography>
                         <div className={''}>
@@ -120,13 +123,15 @@ function AvailabilityBox({title, availability}: { title: string; availability: A
 }
 
 /**
- * [Prints]   (one button: to this painting's first print on sale; its page lists every size)
+ * [Prints]   (one button: to this painting's default print, else its first on sale; its page lists every size)
  * This item is also available for original, inquire
  */
 function ForSaleText({title, prints, originalAvailable}: { title: string; prints: PrintLink[]; originalAvailable: boolean }) {
     const { labels } = useSite()
-    // Prefer a print that can be bought now, then one coming soon, then any (sold out).
-    const target = prints.find((p) => !p.soldOut && !p.comingSoon) ?? prints.find((p) => !p.soldOut) ?? prints[0]
+    // The default print chosen in the dashboard (unless sold out); otherwise one that can be bought
+    // now, then one coming soon, then any (sold out).
+    const target = prints.find((p) => p.isDefault && !p.soldOut)
+        ?? prints.find((p) => !p.soldOut && !p.comingSoon) ?? prints.find((p) => !p.soldOut) ?? prints[0]
     return (
         // Same size as the tab text below it (rich-text paragraphs), without their bottom margin.
         <div className={`space-y-3 ${getRichFontStyles("p").replace("mb-5", "")}`}>

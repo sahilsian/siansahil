@@ -77,7 +77,10 @@ pub fn run(
                                         .max_age(86_400),
                                 )
                                 .app_data(json_config(1024))
-                                .route("/{tenant_id}/subscribers", web::post().to(mailing_list::subscribe)),
+                                .route("/{tenant_id}/subscribers", web::post().to(mailing_list::subscribe))
+                                // The unsubscribe link in list emails (a page, then a POST; also one-click from the inbox).
+                                .route("/{tenant_id}/unsubscribe", web::get().to(mailing_list::unsubscribe_page))
+                                .route("/{tenant_id}/unsubscribe", web::post().to(mailing_list::unsubscribe)),
                         )
                         .service(
                             // Public, read-only website content. Any origin may read it

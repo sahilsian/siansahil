@@ -2,6 +2,7 @@ pub mod config;
 pub mod content;
 pub mod dashboard;
 pub mod email_client;
+pub mod mailing_campaign;
 pub mod mailing_list;
 pub mod migration_runner;
 pub mod routes;

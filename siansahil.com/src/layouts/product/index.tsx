@@ -1,6 +1,7 @@
 import {StrapiImage} from "@/components/image";
 import {Tab} from "@/components/tabbedContent";
 import Background from "@/layouts/product/background.tsx";
+import {useSite} from "@/contexts/site/siteContext.tsx";
 import {Content} from "@/layouts/product/content.tsx";
 import type {ArtworkStore, Availability, PrintLink} from "@/lib/api/types.ts";
 
@@ -21,10 +22,25 @@ interface ProductLayoutProps {
 }
 
 const ProductLayout = ({ title, slug, description, image, images, tabs, dateCreated, material, backgroundColor="transparent", store, prints, availability}:ProductLayoutProps) => {
+    const { theme } = useSite()
+    const content = <Content slug={slug} dateCreated={dateCreated} material={material} title={title} description={description} image={image} images={images} tabs={tabs} store={store} prints={prints} availability={availability}></Content>
+
+    // "stacked": one centred 1240px column (picture over text), the margin line moving with it.
+    if (theme.productLayout === "stacked") {
+        return (
+            <div style={{backgroundColor: backgroundColor}} className={'p-6 md:px-22 py-22 relative'}>
+                <div className={"relative mx-auto w-full max-w-[1240px]"}>
+                    <Background column></Background>
+                    {content}
+                </div>
+            </div>
+        )
+    }
+
     return (
         <div style={{backgroundColor: backgroundColor}} className={'p-6 md:px-22 py-22 relative'}>
             <Background></Background>
-            <Content slug={slug} dateCreated={dateCreated} material={material} title={title} description={description} image={image} images={images} tabs={tabs} store={store} prints={prints} availability={availability}></Content>
+            {content}
         </div>
 
     )

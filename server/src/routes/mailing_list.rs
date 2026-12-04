@@ -88,3 +88,92 @@ async fn notify_tenant(
 fn site_name(site: &Value) -> &str {
     site["name"].as_str().unwrap_or("your site's")
 }
+
+// ------------------------------------------------------------------ unsubscribe
+
+#[derive(serde::Deserialize)]
+pub struct UnsubscribeQuery {
+    #[serde(default)]
+    token: String,
+}
+
+/// GET /api/v1/mailing-list/{tenantId}/unsubscribe?token=… → a page with an Unsubscribe button.
+/// (A button rather than unsubscribing on GET, so link scanners in inboxes can't do it.)
+pub async fn unsubscribe_page(
+    tenant_id: web::Path<String>,
+    query: web::Query<UnsubscribeQuery>,
+    pool: web::Data<PgPool>,
+) -> HttpResponse {
+    let name = page_site_name(&pool, &tenant_id).await;
+    let token = query.token.trim();
+    if !crate::mailing_list::valid_token(token) {
+        return page(&name, "This unsubscribe link isn't valid.", "If you keep getting emails you don't want, reply to one and ask to be removed.", None);
+    }
+    let action = format!("?token={token}");
+    page(&name, "Unsubscribe?", &format!("You'll stop getting emails from the {name} mailing list."), Some(&action))
+}
+
+/// POST /api/v1/mailing-list/{tenantId}/unsubscribe?token=…
+/// The page's button, and one-click unsubscribe from the inbox (RFC 8058).
+#[tracing::instrument(name = "Mailing list unsubscribe", skip(query, pool))]
+pub async fn unsubscribe(
+    tenant_id: web::Path<String>,
+    query: web::Query<UnsubscribeQuery>,
+    pool: web::Data<PgPool>,
+) -> HttpResponse {
+    let name = page_site_name(&pool, &tenant_id).await;
+    let Ok(tenant) = TenantId::parse(&tenant_id) else {
+        return page(&name, "This unsubscribe link isn't valid.", "", None);
+    };
+    match crate::mailing_list::unsubscribe_by_token(&pool, &tenant, query.token.trim()).await {
+        Ok(removed) => {
+            tracing::info!(removed, "Unsubscribe link used");
+            // Same answer either way: already-removed people just see they're off the list.
+            page(&name, "You're unsubscribed.", &format!("You won't get any more emails from the {name} mailing list."), None)
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "Failed to unsubscribe");
+            page(&name, "Something went wrong.", "Please try the link again in a minute.", None)
+        }
+    }
+}
+
+async fn page_site_name(pool: &PgPool, tenant_id: &str) -> String {
+    let Ok(tenant) = TenantId::parse(tenant_id) else { return "this".into() };
+    match get_document(pool, &tenant, DocType::Site, SITE_KEY).await {
+        Ok(DocumentLookup::Found(site)) => site["name"].as_str().unwrap_or("this").to_string(),
+        _ => "this".into(),
+    }
+}
+
+fn page(site_name: &str, title: &str, message: &str, confirm_action: Option<&str>) -> HttpResponse {
+    let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
+    let button = confirm_action
+        .map(|action| {
+            format!(
+                r#"<form method="post" action="{}"><button type="submit">Unsubscribe</button></form>"#,
+                esc(action)
+            )
+        })
+        .unwrap_or_default();
+    let html = format!(
+        r#"<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>{title} · {site}</title>
+<style>
+body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#EDEDED;font-family:Georgia,'Times New Roman',serif;color:#1a1a1a}}
+main{{max-width:28rem;margin:1.5rem;padding:2.5rem 2rem;background:#fff;text-align:center}}
+h1{{font-weight:normal;font-size:1.8rem;margin:0 0 .75rem}} p{{line-height:1.6;color:#555;margin:0 0 1.5rem}}
+button{{font:inherit;font-size:1rem;padding:.8rem 2rem;border:0;border-radius:6px;background:#191515;color:#fff;cursor:pointer}}
+</style></head>
+<body><main><h1>{title}</h1><p>{message}</p>{button}</main></body></html>"#,
+        title = esc(title),
+        site = esc(site_name),
+        message = esc(message),
+    );
+    HttpResponse::Ok()
+        .content_type("text/html; charset=utf-8")
+        .insert_header(("Cache-Control", "no-store"))
+        .insert_header(("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'"))
+        .body(html)
+}

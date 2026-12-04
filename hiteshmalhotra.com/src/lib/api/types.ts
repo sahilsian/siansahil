@@ -53,6 +53,9 @@ export interface SiteLabels {
     limited?: string;
     /** Print page: "Limited edition of 15 copies". */
     limitedEdition?: string;
+    /** Print page size buttons: "24 x 36 · Limited edition of 15" / "8 x 10 · Open edition". */
+    editionOf?: string;
+    openEdition?: string;
     /** Print page: the checkout button. */
     buy?: string;
     /** Prints not on sale yet (an upcoming drop), in place of Buy. */
@@ -136,6 +139,11 @@ export interface SiteDoc {
         galleryStatus?: boolean;
         /** Every item's page has an Inquire button (e.g. events to book), not just available works. */
         itemInquiry?: boolean;
+        /**
+         * Gallery item page: "side" (default) = photo beside the text;
+         * "stacked" = one large photo across the page with the text underneath.
+         */
+        productLayout?: "side" | "stacked";
     };
     /** What this site's gallery items are called (default "artwork" / "artworks"), e.g. "event" / "events". */
     terms?: { item?: string; items?: string };
@@ -301,8 +309,10 @@ export interface ProductDoc {
     shopifyHandle?: string;
     availability?: Availability;
     store?: ArtworkStore;
-    /** Prints of this painting that are for sale (each is its own listing). */
+    /** Prints of this painting that are for sale (each is its own listing), limited editions first. */
     prints?: PrintLink[];
+    /** The print the Prints button opens, chosen in the dashboard (absent = automatic). */
+    defaultPrint?: string;
 }
 
 /** A print as linked from its painting's page. */
@@ -317,6 +327,8 @@ export interface PrintLink {
     soldOut?: boolean;
     /** Shown, but not buyable until the drop (no `buyUrl`). */
     comingSoon?: boolean;
+    /** The painting's default print: what its Prints button opens. */
+    isDefault?: boolean;
 }
 
 /** A shipping option offered at checkout, e.g. "Free local pickup" with where to pick up. */
@@ -359,6 +371,8 @@ export interface PrintOption {
     slug: string;
     /** "24 x 36" */
     sizeLabel: string;
+    /** Copies in a limited edition; absent = open edition. */
+    editionSize?: number;
     priceCents: number;
     soldOut: boolean;
     comingSoon: boolean;

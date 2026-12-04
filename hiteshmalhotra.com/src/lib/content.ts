@@ -141,7 +141,7 @@ export function toProduct(doc: ProductDoc): Product {
         shopifyHandle: doc.shopifyHandle,
         availability: doc.availability,
         store: doc.store,
-        prints: doc.prints ?? [],
+        prints: (doc.prints ?? []).map((print) => ({ ...print, isDefault: print.slug === doc.defaultPrint })),
     };
 }
 

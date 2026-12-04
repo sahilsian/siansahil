@@ -73,28 +73,43 @@ pub fn max_quantity(print: &Value, sold: i64) -> i64 {
     }
 }
 
-/// The size options shown on a print page: every print of the same painting that's for
-/// sale, smallest first, as `{ slug, sizeLabel, priceCents, soldOut, comingSoon }`.
-pub fn size_options<'a>(painting: &str, prints: impl IntoIterator<Item = &'a Value>) -> Vec<Value> {
+/// A print with a number of copies is a limited edition; without one, an open edition.
+pub fn is_limited(print: &Value) -> bool {
+    print["editionSize"].as_u64().is_some_and(|n| n > 0)
+}
+
+/// How one painting's prints are listed: limited editions first, then smallest first.
+pub fn print_order(a: &Value, b: &Value) -> std::cmp::Ordering {
     let area = |p: &Value| p["size"]["width"].as_f64().unwrap_or_default() * p["size"]["height"].as_f64().unwrap_or_default();
+    is_limited(b)
+        .cmp(&is_limited(a))
+        .then_with(|| area(a).total_cmp(&area(b)))
+        .then_with(|| a["priceCents"].as_i64().cmp(&b["priceCents"].as_i64()))
+        .then_with(|| a["slug"].as_str().cmp(&b["slug"].as_str()))
+}
+
+/// The size options shown on a print page: every print of the same painting that's for
+/// sale, limited editions first then smallest first (see [`print_order`]), as
+/// `{ slug, sizeLabel, editionSize?, priceCents, soldOut, comingSoon }` (`editionSize`
+/// only for a limited edition).
+pub fn size_options<'a>(painting: &str, prints: impl IntoIterator<Item = &'a Value>) -> Vec<Value> {
     let mut options: Vec<&Value> =
         prints.into_iter().filter(|p| p["painting"] == painting && p["forSale"].as_bool().unwrap_or(false)).collect();
-    options.sort_by(|a, b| {
-        area(a)
-            .total_cmp(&area(b))
-            .then_with(|| a["priceCents"].as_i64().cmp(&b["priceCents"].as_i64()))
-            .then_with(|| a["slug"].as_str().cmp(&b["slug"].as_str()))
-    });
+    options.sort_by(|a, b| print_order(a, b));
     options
         .into_iter()
         .map(|p| {
-            json!({
+            let mut option = json!({
                 "slug": p["slug"],
                 "sizeLabel": size_label(&p["size"]),
                 "priceCents": p["priceCents"],
                 "soldOut": p["soldOut"].as_bool().unwrap_or(false),
                 "comingSoon": is_coming_soon(p),
-            })
+            });
+            if is_limited(p) {
+                option["editionSize"] = p["editionSize"].clone();
+            }
+            option
         })
         .collect()
 }
@@ -590,16 +605,21 @@ mod tests {
         let print = |slug: &str, painting: &str, w: f64, h: f64, for_sale: bool| {
             json!({ "slug": slug, "painting": painting, "size": { "width": w, "height": h }, "priceCents": 100, "forSale": for_sale })
         };
+        let mut big = print("big", "mp", 24.0, 36.0, true);
+        big["editionSize"] = json!(15);
         let prints = [
-            print("big", "mp", 24.0, 36.0, true),
+            big,
             print("small", "mp", 8.0, 10.0, true),
+            print("medium", "mp", 12.0, 16.0, true),
             print("hidden", "mp", 12.0, 16.0, false),
             print("other", "girl", 5.0, 5.0, true),
         ];
         let options = size_options("mp", prints.iter());
         let slugs: Vec<&str> = options.iter().map(|o| o["slug"].as_str().unwrap()).collect();
-        assert_eq!(slugs, ["small", "big"]);
-        assert_eq!(options[0]["sizeLabel"], "8 x 10");
+        assert_eq!(slugs, ["big", "small", "medium"], "limited editions first, then smallest first");
+        assert_eq!(options[0]["editionSize"], 15);
+        assert_eq!(options[1]["sizeLabel"], "8 x 10");
+        assert!(options[1].get("editionSize").is_none(), "open edition");
     }
 
     #[test]

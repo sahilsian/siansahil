@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Download, Search, Trash2, UserPlus } from "lucide-react";
+import { Copy, Download, Mail, Search, Trash2, UserPlus } from "lucide-react";
 import { api, type Subscriber } from "../api";
 import { useSite } from "../session";
 import { useToast } from "../components/Toast";
@@ -86,7 +87,38 @@ function downloadCsv(siteId: string, subscribers: Subscriber[]) {
   URL.revokeObjectURL(url);
 }
 
+/** Emails already sent to the list, newest first, each reusable as a starting point. */
+function SentEmails({ siteId }: { siteId: string }) {
+  const navigate = useNavigate();
+  const { data } = useQuery({ queryKey: ["campaigns", siteId], queryFn: () => api.campaigns(siteId) });
+  const campaigns = data?.campaigns ?? [];
+  if (campaigns.length === 0) return null;
+  return (
+    <div className="mt-5">
+      <Card title="Sent emails">
+        <ul className="divide-y divide-stone-100">
+          {campaigns.map((c) => (
+            <li key={c.id} className="flex items-center justify-between gap-3 py-2.5">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-stone-900">{c.subject}</p>
+                <p className="text-xs text-stone-500">
+                  {date(c.sentAt)} · {c.recipients} {c.recipients === 1 ? "person" : "people"}
+                  {c.failed > 0 && ` · ${c.failed} failed`}
+                </p>
+              </div>
+              <Button variant="ghost" onClick={() => navigate("/mailing-list/email", { state: { campaign: c.content } })}>
+                Use again
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </div>
+  );
+}
+
 export function MailingList() {
+  const navigate = useNavigate();
   const { site } = useSite();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -133,6 +165,9 @@ export function MailingList() {
         actions={
           all.length > 0 && (
             <>
+              <Button onClick={() => navigate("/mailing-list/email")}>
+                <Mail size={16} /> Write an email
+              </Button>
               <Button
                 variant="secondary"
                 onClick={async () => {
@@ -192,6 +227,7 @@ export function MailingList() {
           </ul>
         </Card>
       )}
+      <SentEmails siteId={site.id} />
       <ConfirmDialog
         open={removing !== null}
         title="Remove this subscriber?"
