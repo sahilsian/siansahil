@@ -88,14 +88,24 @@ pub fn print_order(a: &Value, b: &Value) -> std::cmp::Ordering {
         .then_with(|| a["slug"].as_str().cmp(&b["slug"].as_str()))
 }
 
+/// Like [`print_order`], but the painting's default print (its `defaultPrint`) comes first.
+pub fn print_order_with_default(default: Option<&str>) -> impl Fn(&Value, &Value) -> std::cmp::Ordering {
+    move |a, b| {
+        let is_default = |p: &Value| default.is_some() && p["slug"].as_str() == default;
+        is_default(b).cmp(&is_default(a)).then_with(|| print_order(a, b))
+    }
+}
+
 /// The size options shown on a print page: every print of the same painting that's for
-/// sale, limited editions first then smallest first (see [`print_order`]), as
+/// sale, the painting's default print first, then limited editions, then smallest first
+/// (see [`print_order_with_default`]), as
 /// `{ slug, sizeLabel, editionSize?, priceCents, soldOut, comingSoon }` (`editionSize`
 /// only for a limited edition).
-pub fn size_options<'a>(painting: &str, prints: impl IntoIterator<Item = &'a Value>) -> Vec<Value> {
+pub fn size_options<'a>(painting: &str, default: Option<&str>, prints: impl IntoIterator<Item = &'a Value>) -> Vec<Value> {
     let mut options: Vec<&Value> =
         prints.into_iter().filter(|p| p["painting"] == painting && p["forSale"].as_bool().unwrap_or(false)).collect();
-    options.sort_by(|a, b| print_order(a, b));
+    let order = print_order_with_default(default);
+    options.sort_by(|a, b| order(a, b));
     options
         .into_iter()
         .map(|p| {
@@ -614,12 +624,16 @@ mod tests {
             print("hidden", "mp", 12.0, 16.0, false),
             print("other", "girl", 5.0, 5.0, true),
         ];
-        let options = size_options("mp", prints.iter());
+        let options = size_options("mp", None, prints.iter());
         let slugs: Vec<&str> = options.iter().map(|o| o["slug"].as_str().unwrap()).collect();
         assert_eq!(slugs, ["big", "small", "medium"], "limited editions first, then smallest first");
         assert_eq!(options[0]["editionSize"], 15);
         assert_eq!(options[1]["sizeLabel"], "8 x 10");
         assert!(options[1].get("editionSize").is_none(), "open edition");
+
+        let options = size_options("mp", Some("medium"), prints.iter());
+        let slugs: Vec<&str> = options.iter().map(|o| o["slug"].as_str().unwrap()).collect();
+        assert_eq!(slugs, ["medium", "big", "small"], "the default print first");
     }
 
     #[test]

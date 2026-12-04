@@ -19,7 +19,7 @@ use crate::content::{
 };
 use crate::dashboard::orders::copies_sold;
 use crate::dashboard::prints::{
-    is_coming_soon, is_limited, max_quantity, print_order, public_print, shipping_summary, size_label, size_options,
+    is_coming_soon, is_limited, max_quantity, print_order_with_default, public_print, shipping_summary, size_label, size_options,
 };
 use crate::routes::error::ApiError;
 
@@ -108,7 +108,7 @@ pub async fn get_product(path: web::Path<(String, String)>, pool: web::Data<PgPo
         .into_iter()
         .filter(|p| p["painting"] == slug.as_ref() && p["forSale"].as_bool().unwrap_or(false))
         .collect();
-    for_sale.sort_by(print_order);
+    for_sale.sort_by(print_order_with_default(product["defaultPrint"].as_str()));
     // `defaultPrint` (what the Prints button opens) only while that print is on the site.
     if !for_sale.iter().any(|p| p["slug"] == product["defaultPrint"]) {
         if let Some(doc) = product.as_object_mut() {
@@ -150,11 +150,15 @@ pub async fn list_prints(tenant_id: web::Path<String>, pool: web::Data<PgPool>) 
         .filter(|p| p["forSale"].as_bool().unwrap_or(false))
         .filter_map(|p| products.iter().find(|a| a["slug"] == p["painting"]).map(|a| public_print(p, a)))
         .collect();
-    // By painting; within a painting, limited editions first, then by price.
+    // By painting; within a painting, its default print first, then limited editions, then by price.
+    let is_default = |p: &Value| {
+        products.iter().any(|a| a["slug"] == p["painting"] && a["defaultPrint"].as_str().is_some_and(|d| p["slug"] == d))
+    };
     prints.sort_by(|a, b| {
         let key = |p: &Value| {
             (
                 p["artwork"]["title"].as_str().unwrap_or_default().to_lowercase(),
+                !is_default(p),
                 !is_limited(p),
                 p["priceCents"].as_i64().unwrap_or_default(),
             )
@@ -179,7 +183,7 @@ pub async fn get_print(path: web::Path<(String, String)>, pool: web::Data<PgPool
     };
     let mut public = public_print(&print, &painting);
     let siblings = list_documents(&pool, &tenant, DocType::Print).await?;
-    public["options"] = json!(size_options(&painting_slug, siblings.iter()));
+    public["options"] = json!(size_options(&painting_slug, painting["defaultPrint"].as_str(), siblings.iter()));
     let sold = copies_sold(pool.get_ref(), &tenant, slug.as_ref()).await?;
     public["maxQuantity"] = json!(max_quantity(&print, sold));
     // The shipping options buyers choose from at checkout, with their descriptions.
@@ -216,15 +220,20 @@ pub async fn get_collection(
     let id = parse_key(&path.1)?;
     let mut collection = fetch(&pool, &tenant, DocType::Collection, id.as_ref()).await?;
     let products = list_documents(&pool, &tenant, DocType::Product).await?;
+    let defaults: std::collections::HashMap<String, String> = products
+        .iter()
+        .filter_map(|p| Some((p["slug"].as_str()?.to_string(), p["defaultPrint"].as_str()?.to_string())))
+        .collect();
 
     let query = CollectionQuery { search: params.search.as_deref() };
     let mut summaries = product_summaries(&collection, products, &query);
     // Cards show a "Prints available" button for paintings with a print buyers can get
-    // now; `printSlug` is the smallest such print (where the button goes).
+    // now; `printSlug` is where the button goes: the default print if it can be bought, else
+    // the first such print.
     let prints = list_documents(&pool, &tenant, DocType::Print).await?;
     for summary in &mut summaries {
         let slug = summary["slug"].as_str().unwrap_or_default().to_string();
-        let first = size_options(&slug, prints.iter())
+        let first = size_options(&slug, defaults.get(&slug).map(String::as_str), prints.iter())
             .into_iter()
             .find(|o| !o["soldOut"].as_bool().unwrap_or(false) && !o["comingSoon"].as_bool().unwrap_or(false));
         summary["printsAvailable"] = json!(first.is_some());

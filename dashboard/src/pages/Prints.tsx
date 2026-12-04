@@ -531,6 +531,23 @@ function PrintForm({
     }
   };
 
+  // The default print is stored on the painting, so it saves on its own, not with the form.
+  const [savingDefault, setSavingDefault] = useState(false);
+  const isDefault = !isNew && painting?.defaultPrint === print?.slug;
+  const toggleDefault = async (on: boolean) => {
+    if (!painting || !print) return;
+    setSavingDefault(true);
+    try {
+      await api.setDefaultPrint(site.id, painting.slug, on ? print.slug : null);
+      await queryClient.invalidateQueries({ queryKey: ["artworks", site.id] });
+      toast.success(on ? "Default print saved." : "The Prints button will choose automatically.");
+    } catch (e) {
+      fail(errorMessage(e));
+    } finally {
+      setSavingDefault(false);
+    }
+  };
+
   const previewName = painting && draft.title.trim() && Number(draft.width) > 0 && Number(draft.height) > 0
     ? printName({ title: draft.title.trim(), size: { width: Number(draft.width), height: Number(draft.height) } }, painting.title)
     : null;
@@ -634,6 +651,25 @@ function PrintForm({
               <span className="block text-stone-500">Shown on the website as "Coming soon" and can't be bought yet. Switch off and save to launch the drop.</span>
             </span>
           </label>
+          {!isNew && painting && (
+            <label className={`flex min-h-11 items-start gap-3 rounded-lg px-1 py-2 ${print?.forSale ? "cursor-pointer hover:bg-stone-50" : "opacity-60"}`}>
+              <input
+                type="checkbox"
+                className="mt-0.5 size-5 shrink-0 accent-stone-900"
+                checked={isDefault}
+                disabled={savingDefault || (!isDefault && !print?.forSale)}
+                onChange={(e) => toggleDefault(e.target.checked)}
+              />
+              <span className="text-sm text-stone-800">
+                Default print
+                <span className="block text-stone-500">
+                  {print?.forSale
+                    ? `The Prints button on ${painting.title}'s page opens this print. Saves right away.`
+                    : "Only a print that's for sale can be the default."}
+                </span>
+              </span>
+            </label>
+          )}
         </Card>
 
         <Card title="Description" description="Shown on the print's page: paper, printing, signing, shipping…">

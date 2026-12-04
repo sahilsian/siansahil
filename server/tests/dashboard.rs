@@ -944,6 +944,11 @@ async fn a_painting_can_have_a_default_print_and_limited_editions_come_first() {
     let (status, body) = artist.put("/sites/acme/artworks/old/default-print", json!({ "print": "old-open" })).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(product().await["defaultPrint"], "old-open");
+    // The default print now comes first everywhere.
+    assert_eq!(slugs(&product().await["prints"]), ["old-open", "old-limited"]);
+    let print_page = get(format!("{}/api/v1/content/acme/prints/old-limited", app.address)).await;
+    assert_eq!(slugs(&print_page["options"]), ["old-open", "old-limited"]);
+    assert_eq!(slugs(&get(format!("{}/api/v1/content/acme/prints", app.address)).await), ["old-open", "old-limited"]);
     // Saving the artwork keeps it.
     let (_, list) = artist.get("/sites/acme/artworks").await;
     assert_eq!(list["artworks"].as_array().unwrap().iter().find(|a| a["slug"] == "old").unwrap()["defaultPrint"], "old-open");
