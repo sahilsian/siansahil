@@ -1,24 +1,55 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { Bold, Heading2, Heading3, Italic, Link2, List, ListOrdered, Redo2, Undo2 } from "lucide-react";
-import { docToMarkdown, markdownToHtml, safeHref } from "../lib/markdown";
+import ImageExtension from "@tiptap/extension-image";
+import { Bold, Heading2, Heading3, ImagePlus, Images, Italic, Link2, List, ListOrdered, Loader2, Redo2, Undo2 } from "lucide-react";
+import { api, type Image } from "../api";
+import { docToMarkdown, markdownToHtml, safeHref, safeImageSrc } from "../lib/markdown";
+import { prepareImage, previewUrl } from "../lib/images";
+import { LibraryDialog } from "./ImageLibrary";
+import { errorMessage } from "./ui";
 
 interface Props {
   value: string;
   onChange: (markdown: string) => void;
   placeholder?: string;
   id?: string;
+  /** Turns on the image buttons: photos are uploaded to / picked from this site. */
+  images?: { siteId: string; siteUrl: string | null };
 }
 
+/**
+ * A block image. `url` is the address stored in the markdown (often a site path like
+ * "/media/x.jpg"); `src` is where the dashboard loads it from for the preview.
+ */
+const RichImage = ImageExtension.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      url: {
+        default: null,
+        parseHTML: (el) => el.getAttribute("data-url"),
+        renderHTML: (attrs) => (attrs.url ? { "data-url": attrs.url } : {}),
+      },
+    };
+  },
+}).configure({ inline: false, allowBase64: false });
+
 /** WYSIWYG editor that reads and writes the websites' markdown subset. */
-export function RichTextEditor({ value, onChange, id }: Props) {
+export function RichTextEditor({ value, onChange, id, images }: Props) {
   // Remember what we last emitted, so outside changes (e.g. "Discard") reload the
   // editor but our own edits don't reset the cursor.
   const lastEmitted = useRef(value);
+  const siteUrl = images?.siteUrl ?? null;
+  const toHtml = (markdown: string) => markdownToHtml(markdown, (src) => previewUrl(src, siteUrl));
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
 
   const editor = useEditor({
     extensions: [
+      RichImage,
       StarterKit.configure({
         blockquote: false,
         code: false,
@@ -36,7 +67,7 @@ export function RichTextEditor({ value, onChange, id }: Props) {
         },
       }),
     ],
-    content: markdownToHtml(value),
+    content: toHtml(value),
     editorProps: {
       attributes: {
         class: "prose-editor",
@@ -55,7 +86,7 @@ export function RichTextEditor({ value, onChange, id }: Props) {
   useEffect(() => {
     if (editor && value !== lastEmitted.current) {
       lastEmitted.current = value;
-      editor.commands.setContent(markdownToHtml(value), { emitUpdate: false });
+      editor.commands.setContent(toHtml(value), { emitUpdate: false });
     }
   }, [editor, value]);
 
@@ -95,6 +126,32 @@ export function RichTextEditor({ value, onChange, id }: Props) {
     editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
   };
 
+  /** Put photos into the text at the cursor, each on its own line. */
+  const insertImages = (picked: Image[]) => {
+    const nodes = picked.flatMap((image) => {
+      const url = safeImageSrc(image.url);
+      return url ? [{ type: "image", attrs: { src: previewUrl(url, siteUrl), url, alt: image.alternativeText ?? "" } }] : [];
+    });
+    if (nodes.length) editor.chain().focus().insertContent(nodes).run();
+  };
+
+  const uploadImages = async (files: FileList | null) => {
+    if (!images || !files?.length) return;
+    setImageError(null);
+    setUploading(true);
+    try {
+      for (const file of Array.from(files)) {
+        const { blob, name } = await prepareImage(file);
+        insertImages([await api.uploadImage(images.siteId, blob, name)]);
+      }
+    } catch (e) {
+      setImageError(errorMessage(e));
+    } finally {
+      setUploading(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  };
+
   const tools = [
     { label: "Bold", icon: Bold, active: state.bold, run: () => editor.chain().focus().toggleBold().run() },
     { label: "Italic", icon: Italic, active: state.italic, run: () => editor.chain().focus().toggleItalic().run() },
@@ -121,6 +178,38 @@ export function RichTextEditor({ value, onChange, id }: Props) {
             <Icon size={18} />
           </button>
         ))}
+        {images && (
+          <>
+            <span className="mx-1 h-6 w-px bg-stone-200" />
+            <button
+              type="button"
+              title="Upload image"
+              aria-label="Upload image"
+              disabled={uploading}
+              onClick={() => fileInput.current?.click()}
+              className="rounded-md p-2 text-stone-700 hover:bg-stone-100 disabled:opacity-50"
+            >
+              {uploading ? <Loader2 size={18} className="animate-spin" /> : <ImagePlus size={18} />}
+            </button>
+            <button
+              type="button"
+              title="Choose an uploaded image"
+              aria-label="Choose an uploaded image"
+              onClick={() => setLibraryOpen(true)}
+              className="rounded-md p-2 text-stone-700 hover:bg-stone-100"
+            >
+              <Images size={18} />
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+              multiple
+              hidden
+              onChange={(e) => uploadImages(e.target.files)}
+            />
+          </>
+        )}
         <span className="mx-1 h-6 w-px bg-stone-200" />
         <button
           type="button"
@@ -144,6 +233,23 @@ export function RichTextEditor({ value, onChange, id }: Props) {
         </button>
       </div>
       <EditorContent editor={editor} />
+      {imageError && (
+        <p role="alert" className="border-t border-stone-200 px-3 py-2 text-sm text-red-700">
+          {imageError}
+        </p>
+      )}
+      {images && libraryOpen && (
+        <LibraryDialog
+          siteId={images.siteId}
+          siteUrl={images.siteUrl}
+          current={[]}
+          onClose={() => setLibraryOpen(false)}
+          onPick={(picked) => {
+            setLibraryOpen(false);
+            insertImages(picked);
+          }}
+        />
+      )}
     </div>
   );
 }

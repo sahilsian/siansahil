@@ -27,7 +27,11 @@ export class Procedure {
         />
     );
 
-    static LIST_ORDERED = (inlineTokens?: InlineToken[]): React.ReactNode => (
+    static IMAGE = (src: string, alt: string): React.ReactNode => (
+        <img src={src} alt={alt} loading="lazy" className="my-4 block h-auto w-full max-w-full" />
+    );
+
+    static LIST_ORDERED =(inlineTokens?: InlineToken[]): React.ReactNode => (
         <li>
             <MarkdownTypography
                 level="p"

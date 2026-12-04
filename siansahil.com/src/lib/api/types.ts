@@ -57,6 +57,10 @@ export interface SiteLabels {
     buy?: string;
     /** Prints not on sale yet (an upcoming drop), in place of Buy. */
     comingSoon?: string;
+    /** Print page, under Coming soon: the notify-me email field, its button and the thank-you line. */
+    notifyPlaceholder?: string;
+    notifySubmit?: string;
+    notifySuccess?: string;
     /** Gallery card button for paintings with prints on sale. */
     printsAvailable?: string;
     /** Painting page line under the description when the original can't be bought. */

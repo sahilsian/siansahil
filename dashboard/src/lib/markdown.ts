@@ -1,6 +1,6 @@
 // The websites store rich text as a small markdown subset, read one line at a time:
 //   # to ###### headings, "- " / "1. " list items, other lines are paragraphs,
-//   inline **bold**, *italic* and [label](href).
+//   a line that is only ![alt](src) is an image, inline **bold**, *italic* and [label](href).
 // These helpers convert between that and the rich text editor, using only
 // features the websites can display.
 
@@ -15,6 +15,19 @@ export function safeHref(href: string): string | null {
   if (/^(https?:|mailto:|tel:)/i.test(h) || h.startsWith("/") || h.startsWith("#")) return h;
   return null;
 }
+
+/** Only image addresses the site can load: web addresses or site paths (not "//host"). */
+export function safeImageSrc(src: string): string | null {
+  const s = src.trim();
+  if (/^https?:\/\/\S+$/i.test(s) || /^\/(?!\/)\S*$/.test(s)) return s;
+  return null;
+}
+
+/** "![alt](src)" alone on a line. Same pattern as the websites' tokenizer. */
+const IMAGE_LINE = /^!\[([^\]]*)\]\(([^)\s]+)\)$/;
+
+/** Alt text can't hold "[", "]" or line breaks in the markdown form. */
+const cleanAlt = (alt: string) => alt.replace(/[[\]\s]+/g, " ").trim();
 
 function inlineToHtml(text: string): string {
   // Same pattern as the websites' tokenizer: link | bold | italic.
@@ -36,8 +49,11 @@ function inlineToHtml(text: string): string {
   return out + escapeHtml(text.slice(last));
 }
 
-/** Stored markdown → HTML for the editor to load. */
-export function markdownToHtml(markdown: string): string {
+/**
+ * Stored markdown → HTML for the editor to load. `previewSrc` turns a stored image
+ * address into one the dashboard can show; the stored one is kept in data-url.
+ */
+export function markdownToHtml(markdown: string, previewSrc: (src: string) => string = (s) => s): string {
   const html: string[] = [];
   let list: { tag: "ul" | "ol"; items: string[] } | null = null;
   const flush = () => {
@@ -48,6 +64,13 @@ export function markdownToHtml(markdown: string): string {
   for (const rawLine of markdown.split("\n")) {
     const line = rawLine.trim();
     if (!line) continue;
+    const image = line.match(IMAGE_LINE);
+    const imageSrc = image ? safeImageSrc(image[2]) : null;
+    if (image && imageSrc) {
+      flush();
+      html.push(`<img src="${escapeHtml(previewSrc(imageSrc))}" data-url="${escapeHtml(imageSrc)}" alt="${escapeHtml(image[1])}">`);
+      continue;
+    }
     const heading = line.match(/^(#{1,6})\s+(.+)$/);
     const bullet = line.match(/^[-*+]\s+(.+)$/);
     const numbered = line.match(/^\d+\.\s+(.+)$/);
@@ -105,6 +128,11 @@ export function docToMarkdown(doc: JSONContent): string {
         const level = Number(node.attrs?.level ?? 2);
         const text = inlineToMarkdown(node.content).replace(/\n/g, " ").trim();
         if (text) blocks.push(`${"#".repeat(level)} ${text}`);
+        break;
+      }
+      case "image": {
+        const src = safeImageSrc(String(node.attrs?.url || node.attrs?.src || ""));
+        if (src) blocks.push(`![${cleanAlt(String(node.attrs?.alt ?? ""))}](${src})`);
         break;
       }
       case "bulletList":

@@ -36,6 +36,9 @@ export class Tokenizer {
             case "LIST_UNORDERED": {
                 return this.createUnorderedListToken(line);
             }
+            case "IMAGE": {
+                return this.createImageToken(line);
+            }
             case "PARAGRAPH": {
                 return this.createParagraphToken(line);
             }
@@ -46,6 +49,10 @@ export class Tokenizer {
     }
 
     tokenSearch(line: string) {
+        const image = line.match(IMAGE_LINE);
+        if (image && safeImageSrc(image[2])) {
+            return TokenType.IMAGE;
+        }
         if (line.match(/^#{1,6}\s+/)) {
             return TokenType.HEADING;
         }
@@ -147,6 +154,18 @@ export class Tokenizer {
         };
     }
 
+    createImageToken(line: string): Token {
+        const match = line.match(IMAGE_LINE)!;
+        return {
+            type: TokenType.IMAGE,
+            value: match[1],
+            image_alt: match[1],
+            image_src: safeImageSrc(match[2])!,
+            line: this.line,
+            column: 0
+        };
+    }
+
     createParagraphToken(line: string): Token {
         const parsed = this.parseInlineElements(line);
         const token = {
@@ -160,8 +179,16 @@ export class Tokenizer {
     }
 }
 
+/** "![alt](src)" alone on a line is an image (the dashboard's editor writes these). */
+const IMAGE_LINE = /^!\[([^\]]*)\]\(([^)\s]+)\)$/;
+
+/** Only web addresses or site paths (not "//host", "javascript:" etc). */
+const safeImageSrc = (src: string): string | null =>
+    /^https?:\/\/\S+$/i.test(src) || /^\/(?!\/)\S*$/.test(src) ? src : null;
+
 export enum TokenType {
     HEADING = "HEADING",
+    IMAGE = "IMAGE",
     PARAGRAPH = "PARAGRAPH",
     BOLD = "BOLD",
     ITALIC = "ITALIC",

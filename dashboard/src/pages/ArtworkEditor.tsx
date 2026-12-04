@@ -466,6 +466,7 @@ function ArtworkForm({ artwork, list }: { artwork: Artwork | null; list: Artwork
                 </Button>
               </div>
               <RichTextEditor
+                images={{ siteId: site.id, siteUrl: site.url }}
                 value={tab.body}
                 onChange={(body) => setDraft((d) => ({ ...d, tabs: d.tabs.map((t) => (t.key === tab.key ? { ...t, body } : t)) }))}
               />

@@ -24,6 +24,11 @@ export const GLOBAL_RENDER_ENVIRONMENT: ReadonlyMap<String, RenderProcedure> =
                 Procedure.PARAGRAPH(token.inline_tokens)
             )
         ],
+        [TokenType.IMAGE, (token, ctx) =>
+            ctx.htmlParts.push(
+                Procedure.IMAGE(token.image_src!, token.image_alt ?? "")
+            )
+        ],
         [TokenType.LIST_UNORDERED, (token, ctx) =>
             ctx.ulItems.push(
                 Procedure.LIST_UNORDERED(token.inline_tokens)

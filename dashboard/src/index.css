@@ -47,3 +47,9 @@ select {
   content: attr(data-placeholder);
   @apply pointer-events-none float-left h-0 text-stone-400;
 }
+.prose-editor img {
+  @apply my-3 block h-auto max-w-full rounded-md;
+}
+.prose-editor img.ProseMirror-selectednode {
+  @apply outline-2 outline-offset-2 outline-stone-900;
+}
