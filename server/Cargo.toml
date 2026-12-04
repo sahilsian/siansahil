@@ -9,6 +9,7 @@ name = "server"
 
 
 [dependencies]
+base64 = "0.22"
 actix-web = "4"
 actix-cors = "0.7.2"
 reqwest = { version = "0.13.4", features = ["json", "form"] }

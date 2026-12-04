@@ -20,7 +20,7 @@ use crate::routes::content;
 use crate::routes::dashboard::{self, require_same_origin, DashboardConfig};
 use crate::routes::diagnostics::{health_check, ready};
 use crate::routes::error::{json_config, query_config};
-use crate::routes::{checkout, mailing_list, media, stripe_webhook, survey};
+use crate::routes::{checkout, forms, mailing_list, media, stripe_webhook, survey};
 
 /// Locks the dashboard page down: only its own scripts run, it can only talk to
 /// this server, and no other site can frame it.
@@ -43,6 +43,7 @@ pub fn run(
     let email_client = web::Data::new(email_client);
     let migrations = web::Data::new(migrations);
     let throttles = web::Data::new(AuthThrottles::default());
+    let form_throttle = web::Data::new(forms::FormThrottle::default());
 
     let static_dir = PathBuf::from(&dashboard_config.settings.static_dir);
     let serve_dashboard = static_dir.join("index.html").is_file();
@@ -120,6 +121,20 @@ pub fn run(
                                 .route("/{tenant_id}", web::post().to(survey::answer)),
                         )
                         .service(
+                            // Public: the websites' contact, commission and inquiry forms
+                            // (saved for the dashboard's Messages page; files ride along as base64).
+                            web::scope("/forms")
+                                .wrap(
+                                    Cors::default()
+                                        .allow_any_origin()
+                                        .allowed_methods(["POST"])
+                                        .allowed_header("content-type")
+                                        .max_age(86_400),
+                                )
+                                .app_data(json_config(crate::form_submissions::MAX_BODY_BYTES))
+                                .route("/{tenant_id}/submissions", web::post().to(forms::submit)),
+                        )
+                        .service(
                             // Stripe → us (signed per site; see routes::stripe_webhook). No CORS.
                             web::scope("/stripe")
                                 .route("/{tenant_id}/webhook", web::post().to(stripe_webhook::receive)),
@@ -154,6 +169,7 @@ pub fn run(
             .app_data(migrations.clone())
             .app_data(dashboard_config.clone())
             .app_data(throttles.clone())
+            .app_data(form_throttle.clone())
             .app_data(media_store.clone())
             .app_data(stripe.clone());
 

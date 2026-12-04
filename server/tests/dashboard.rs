@@ -745,7 +745,7 @@ async fn a_stripe_failure_is_reported_clearly() {
     let boss = superadmin(&app).await;
     boss.put("/sites/acme/store", json!({ "printSizes": [{ "label": "8 x 10", "priceCents": 4000 }] })).await;
     let (status, body) = boss.put("/sites/acme/artworks/old/store", json!({ "printSizeIds": ["8-x-10"] })).await;
-    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    assert_eq!(status, StatusCode::FAILED_DEPENDENCY);
     assert!(body["message"].as_str().unwrap().contains("Invalid API Key provided"), "{body}");
 }
 
@@ -1430,4 +1430,70 @@ fn print_input_from(doc: &Value) -> Value {
         "size": { "width": doc["size"]["width"], "height": doc["size"]["height"] },
         "editionSize": doc["editionSize"], "priceCents": doc["priceCents"], "forSale": doc["forSale"],
     })
+}
+
+#[actix_web::test]
+async fn website_form_messages_land_in_the_dashboard_with_their_files() {
+    let app = spawn_app().await;
+    seed_sites(&app).await;
+    let boss = superadmin(&app).await;
+    let artist = editor(&app, &boss).await;
+    // "PNG!" base64-encoded.
+    let form = json!({
+        "formId": "commission",
+        "formTitle": "Commission",
+        "payload": { "fields": [
+            { "fieldId": "name", "fieldName": "Name", "fieldType": "text", "value": "Ada" },
+            { "fieldId": "email", "fieldName": "Email", "fieldType": "email", "value": "ada@example.com" },
+            { "fieldId": "idea", "fieldName": "Idea", "fieldType": "textarea", "value": "My dog, in oils." },
+            { "fieldId": "refs", "fieldName": "Photos", "fieldType": "file",
+              "value": [{ "filename": "dog.png", "contentType": "image/png", "content": "UE5HIQ==" }] },
+        ] },
+        "metadata": { "userAgent": "test", "submittedAt": "2026-12-04T00:00:00Z", "submissionAttempt": 1, "referrer": "https://acme.test/commission" },
+    });
+    let sent = reqwest::Client::new()
+        .post(format!("{}/api/v1/forms/acme/submissions", app.address))
+        .json(&form)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(sent.status(), StatusCode::CREATED);
+    let missing = reqwest::Client::new()
+        .post(format!("{}/api/v1/forms/nobody/submissions", app.address))
+        .json(&form)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+
+    let (status, body) = artist.get("/sites/acme/messages").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let message = &body["messages"][0];
+    assert_eq!(message["formTitle"], "Commission");
+    assert_eq!(message["name"], "Ada");
+    assert_eq!(message["email"], "ada@example.com");
+    assert_eq!(message["pageUrl"], "https://acme.test/commission");
+    assert!(message["readAt"].is_null());
+    assert_eq!(message["fields"][2], json!({ "name": "Idea", "value": "My dog, in oils." }));
+    let file = &message["fields"][3]["attachments"][0];
+    assert_eq!(file["filename"], "dog.png");
+    let id = message["id"].as_str().unwrap();
+
+    // The file, only for this site's signed-in users.
+    let file_path = format!("/sites/acme/messages/{id}/files/{}", file["id"].as_str().unwrap());
+    let response = artist.http.get(format!("{}/api/v1/dashboard{file_path}", app.address)).send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["content-type"], "image/png");
+    assert_eq!(response.bytes().await.unwrap().as_ref(), b"PNG!");
+    let stranger = reqwest::Client::new().get(format!("{}/api/v1/dashboard{file_path}", app.address)).send().await.unwrap();
+    assert_eq!(stranger.status(), StatusCode::UNAUTHORIZED);
+    let (status, _) = artist.get("/sites/other/messages").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, _) = artist.put(&format!("/sites/acme/messages/{id}"), json!({ "read": true })).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(artist.get("/sites/acme/messages").await.1["messages"][0]["readAt"].is_string());
+    let (status, _) = artist.delete(&format!("/sites/acme/messages/{id}")).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(artist.get("/sites/acme/messages").await.1["messages"], json!([]));
 }

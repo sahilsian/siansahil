@@ -141,6 +141,12 @@ fn prepare(campaign: &Campaign, site: &Value) -> Result<SiteLook, ApiError> {
 fn email_error(e: EmailError) -> ApiError {
     match e {
         EmailError::Disabled => ApiError::Upstream("Sending email isn't set up on this server yet (no Resend API key).".into()),
+        EmailError::Rejected(status, detail) if matches!(status.as_u16(), 401 | 403) => {
+            tracing::error!(%status, %detail, "Resend refused the API key");
+            ApiError::Upstream(
+                "The email service rejected this server's Resend API key. Update APP_EMAIL__RESEND_API_KEY in DigitalOcean.".into(),
+            )
+        }
         other => {
             tracing::error!(error = %other, "Email provider refused a mailing-list email");
             ApiError::Upstream("The email service didn't accept the message. Please try again in a minute.".into())

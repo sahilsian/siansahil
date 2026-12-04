@@ -17,9 +17,7 @@
     "VITE_SHOPIFY_STORE_DOMAIN": "shop.siansahil.com",
     "VITE_SHOPIFY_STOREFRONT_TOKEN": "6a3f7e3dc9d9e74ad9acab21a9f30bdf"
   }
-  // Form submissions need RESEND_API_KEY at runtime — set it with
-  // `wrangler secret put RESEND_API_KEY` (never as a "vars" entry or a
-  // VITE_-prefixed var, since those get bundled into client-visible code).
+  // Form messages go to the content server (dashboard → Messages), so no email secret is needed.
   /**
    * Smart Placement
    * Docs: https://developers.cloudflare.com/workers/configuration/smart-placement/#smart-placement

@@ -30,6 +30,10 @@
 //!   PUT    /api/v1/dashboard/sites/{siteId}/artworks/{slug}/store    { originalAvailable } (original by inquiry)
 //!   DELETE /api/v1/dashboard/sites/{siteId}/artworks/{slug}/store    (Remove from store)
 //!   PUT    /api/v1/dashboard/sites/{siteId}/artworks/{slug}/default-print  { print } (what the Prints button opens)
+//!   GET    /api/v1/dashboard/sites/{siteId}/messages                 messages from the website's forms
+//!   PUT    /api/v1/dashboard/sites/{siteId}/messages/{id}            { read }
+//!   DELETE /api/v1/dashboard/sites/{siteId}/messages/{id}
+//!   GET    /api/v1/dashboard/sites/{siteId}/messages/{id}/files/{fileId}   a file sent with it
 //!   GET    /api/v1/dashboard/admin/accounts                          (superadmin)
 //!   POST   /api/v1/dashboard/admin/users                             { username, password, siteId, email? } (superadmin)
 //!   PUT    /api/v1/dashboard/admin/users/{id}/password               { password } (superadmin)
@@ -50,6 +54,7 @@ mod auth;
 mod documents;
 mod mailing_list;
 mod media;
+mod messages;
 mod orders;
 mod prints;
 pub(crate) mod store;
@@ -168,6 +173,13 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
         .route("/sites/{site}/shipping", web::put().to(prints::save_shipping))
         .route("/sites/{site}/orders", web::get().to(orders::list))
         .route("/sites/{site}/orders/{id}", web::put().to(orders::update))
+        .route("/sites/{site}/messages", web::get().to(messages::list))
+        .service(
+            web::resource("/sites/{site}/messages/{id}")
+                .route(web::put().to(messages::update))
+                .route(web::delete().to(messages::delete)),
+        )
+        .route("/sites/{site}/messages/{id}/files/{file}", web::get().to(messages::file))
         .service(
             web::resource("/sites/{site}/artworks/{slug}/store")
                 .route(web::put().to(store::list))

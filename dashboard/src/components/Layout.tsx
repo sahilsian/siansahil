@@ -8,6 +8,7 @@ import {
   HelpCircle,
   Home,
   Image as ImageIcon,
+  Inbox,
   Info,
   LogOut,
   Mail,
@@ -38,6 +39,8 @@ function useNavItems() {
   const { data: docs } = useQuery({ queryKey: ["documents", site.id], queryFn: () => api.documents(site.id) });
   const pages = new Set((docs ?? []).filter((d) => d.type === "page").map((d) => d.key));
   const hasProducts = (docs ?? []).some((d) => d.type === "product");
+  const { data: inbox } = useQuery({ queryKey: ["messages", site.id], queryFn: () => api.messages(site.id), refetchInterval: 60_000 });
+  const unread = inbox?.messages.filter((m) => !m.readAt).length ?? 0;
 
   const main: NavItem[] = [];
   if (pages.has("home")) main.push({ to: "/home", label: "Home", icon: Home });
@@ -50,6 +53,7 @@ function useNavItems() {
   if (pages.has("faq")) main.push({ to: "/faq", label: "FAQ", icon: HelpCircle });
   if (pages.has("contact")) main.push({ to: "/contact", label: "Contact", icon: Mail });
   if (pages.has("inquire")) main.push({ to: "/pages/inquire", label: "Inquire", icon: Mail });
+  main.push({ to: "/messages", label: unread > 0 ? `Messages (${unread})` : "Messages", icon: Inbox });
   main.push({ to: "/reusable", label: "Reusable", icon: Blocks });
   main.push({ to: "/mailing-list", label: "Mailing list", icon: Newspaper });
 

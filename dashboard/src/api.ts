@@ -190,6 +190,30 @@ export interface ShippingSettings {
 }
 
 /** A print sale, recorded from Stripe. */
+/** A file sent with a website form (e.g. a reference photo for a commission). */
+export interface MessageFile {
+  id: string;
+  filename: string;
+  contentType: string;
+  sizeBytes: number;
+}
+
+/** One message from the website's contact, commission or inquiry forms. */
+export interface FormMessage {
+  id: string;
+  formId: string;
+  /** e.g. "Commission", "Print inquiry: Mount Pleasant". */
+  formTitle: string;
+  name: string | null;
+  email: string | null;
+  /** The form's answers, in order. */
+  fields: { name: string; section?: string; value: string; attachments?: MessageFile[] }[];
+  /** The page it was sent from. */
+  pageUrl: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
 export interface Order {
   id: string;
   printSlug: string | null;
@@ -383,6 +407,13 @@ export const api = {
   orders: (siteId: string) => request<{ orders: Order[]; connected: boolean }>("GET", `${site(siteId)}/orders`),
   setShipped: (siteId: string, id: string, shipped: boolean) =>
     request<void>("PUT", `${site(siteId)}/orders/${encodeURIComponent(id)}`, { shipped }),
+  messages: (siteId: string) => request<{ messages: FormMessage[] }>("GET", `${site(siteId)}/messages`),
+  setMessageRead: (siteId: string, id: string, read: boolean) =>
+    request<void>("PUT", `${site(siteId)}/messages/${encodeURIComponent(id)}`, { read }),
+  deleteMessage: (siteId: string, id: string) => request<void>("DELETE", `${site(siteId)}/messages/${encodeURIComponent(id)}`),
+  /** Where a file sent with a message opens (signed-in only, same origin). */
+  messageFileUrl: (siteId: string, id: string, fileId: string) =>
+    `${BASE}${site(siteId)}/messages/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}`,
   removeFromStore: (siteId: string, slug: string) =>
     request<{ store: ArtworkStore }>("DELETE", `${site(siteId)}/artworks/${encodeURIComponent(slug)}/store`),
 

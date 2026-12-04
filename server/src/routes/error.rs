@@ -22,8 +22,9 @@ pub enum ApiError {
     Conflict(String),
     /// Too many failed attempts → 429 `too_many_requests`.
     TooManyRequests,
-    /// A service we depend on (e.g. Stripe) refused or failed → 502 `upstream_error`.
-    /// The message is shown to the user, so keep secrets out of it.
+    /// A service we depend on (e.g. Stripe) refused or failed → 424 `upstream_error`.
+    /// Not 502: DigitalOcean's gateway replaces 502s with its own bare 504, hiding the
+    /// message. The message is shown to the user, so keep secrets out of it.
     Upstream(String),
     Database(sqlx::Error),
     /// Any other server-side failure (details are logged, not returned) → 500.
@@ -70,7 +71,7 @@ impl ResponseError for ApiError {
             ApiError::TenantNotFound | ApiError::NotFound(..) => StatusCode::NOT_FOUND,
             ApiError::Conflict(_) => StatusCode::CONFLICT,
             ApiError::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
-            ApiError::Upstream(_) => StatusCode::BAD_GATEWAY,
+            ApiError::Upstream(_) => StatusCode::FAILED_DEPENDENCY,
             ApiError::Database(_) | ApiError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }

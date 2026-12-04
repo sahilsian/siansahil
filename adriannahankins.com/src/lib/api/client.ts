@@ -118,3 +118,20 @@ export async function subscribeToMailingList(email: string): Promise<boolean> {
     });
     return response.ok;
 }
+
+/**
+ * Send a website form (contact, commission, inquiry) to be saved for the dashboard's
+ * Messages page. Throws with the server's message if it's refused.
+ */
+export async function sendFormMessage(submission: unknown): Promise<void> {
+    const { baseUrl, tenantId } = config();
+    const response = await fetch(`${baseUrl}/api/v1/forms/${encodeURIComponent(tenantId)}/submissions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(submission),
+    });
+    if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as { message?: string };
+        throw new Error(body.message ?? `The form couldn't be sent (${response.status})`);
+    }
+}
