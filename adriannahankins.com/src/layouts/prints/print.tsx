@@ -95,8 +95,6 @@ const PrintLayout = ({print, tabs = [], faq}: {print: PrintDoc; tabs?: Tab[]; fa
 
                 <PurchaseRow print={print} />
 
-                {print.purchasable && !print.soldOut && <ShippingOptions print={print} />}
-
                 {/* The painting's Story / Details tabs, across the full width of this column. */}
                 {tabs.length > 0 && (
                     <div className="mt-4 w-full">
@@ -115,32 +113,6 @@ const PrintLayout = ({print, tabs = [], faq}: {print: PrintDoc; tabs?: Tab[]; fa
             </section>
         )}
         </>
-    );
-};
-
-/** The shipping options buyers choose from at checkout, each with its price and description
- *  (e.g. where to pick up): Stripe's checkout only shows their names. */
-const ShippingOptions = ({print}: {print: PrintDoc}) => {
-    const {labels, locale} = useSite();
-    const options = print.shipping ?? [];
-    if (options.length === 0) return null;
-    return (
-        <section className="space-y-3 font-serif text-[0.95rem] leading-relaxed" aria-label={labels.shippingOptions ?? "Shipping & pickup"}>
-            <p className="font-semibold">{labels.shippingOptions ?? "Shipping & pickup"}</p>
-            <ul className="space-y-3">
-                {options.map((option) => (
-                    <li key={option.label}>
-                        <div className="flex justify-between gap-4">
-                            <span>{option.label}</span>
-                            <span className="tabular-nums text-[var(--color-muted)]">
-                                {option.amountCents > 0 ? formatPrice(option.amountCents, print.currency.toUpperCase(), locale) : (labels.free ?? "Free")}
-                            </span>
-                        </div>
-                        {option.description && <p className="whitespace-pre-line text-[var(--color-muted)]">{option.description}</p>}
-                    </li>
-                ))}
-            </ul>
-        </section>
     );
 };
 
