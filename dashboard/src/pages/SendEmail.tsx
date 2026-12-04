@@ -68,6 +68,8 @@ export function SendEmail() {
   const [campaign, setCampaign] = useState<Campaign>(() => (reused ? { ...EMPTY, ...reused } : loadDraft(site.id) ?? EMPTY));
   const [printSlug, setPrintSlug] = useState("");
   const [testing, setTesting] = useState(false);
+  // Where tests go; empty = your own address. Remembered on this computer.
+  const [testTo, setTestTo] = useState(() => localStorage.getItem("testEmailTo") ?? "");
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -123,7 +125,9 @@ export function SendEmail() {
     setErrorText(null);
     setTesting(true);
     try {
-      const { to } = await api.sendTestCampaign(site.id, campaign);
+      const address = testTo.trim();
+      localStorage.setItem("testEmailTo", address);
+      const { to } = await api.sendTestCampaign(site.id, campaign, address || undefined);
       toast.success(`Test sent to ${to}.`);
     } catch (e) {
       setErrorText(errorMessage(e));
@@ -294,10 +298,24 @@ export function SendEmail() {
           </Card>
 
           {errorText && <Alert>{errorText}</Alert>}
+          <Field label="Send a test to" hint="Only this address gets it. Leave empty to use your own.">
+            {(id) => (
+              <div className="flex flex-wrap gap-2">
+                <TextInput
+                  id={id}
+                  type="email"
+                  className="min-w-0 flex-1"
+                  placeholder={preview.data?.testRecipient ?? "you@gmail.com"}
+                  value={testTo}
+                  onChange={(e) => setTestTo(e.target.value)}
+                />
+                <Button variant="secondary" busy={testing} disabled={!ready} onClick={sendTest}>
+                  Send test
+                </Button>
+              </div>
+            )}
+          </Field>
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" busy={testing} disabled={!ready} onClick={sendTest}>
-              Send me a test{preview.data?.testRecipient ? ` (${preview.data.testRecipient})` : ""}
-            </Button>
             <Button busy={sending} disabled={!ready || recipients === 0} onClick={() => setConfirming(true)}>
               <Send size={16} /> Send to {recipients} {recipients === 1 ? "person" : "people"}
             </Button>
@@ -308,14 +326,17 @@ export function SendEmail() {
 
       <ConfirmDialog
         open={confirming}
-        title={`Send to ${recipients} ${recipients === 1 ? "person" : "people"}?`}
+        title="Are you sure?"
         body={
           <>
-            “{campaign.subject.trim()}” will go to everyone on your mailing list. It can't be unsent, so send yourself a test first if you
-            haven't.
+            “{campaign.subject.trim()}” will be emailed to{" "}
+            <strong>
+              {recipients} {recipients === 1 ? "person" : "people"}
+            </strong>{" "}
+            on your mailing list. It can't be unsent, so send yourself a test first if you haven't.
           </>
         }
-        confirmLabel="Send now"
+        confirmLabel={`Yes, send to ${recipients} ${recipients === 1 ? "person" : "people"}`}
         busy={sending}
         onConfirm={send}
         onCancel={() => setConfirming(false)}

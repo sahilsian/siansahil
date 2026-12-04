@@ -147,9 +147,22 @@ fn email_error(e: EmailError) -> ApiError {
                 "The email service rejected this server's Resend API key. Update APP_EMAIL__RESEND_API_KEY in DigitalOcean.".into(),
             )
         }
+        EmailError::Rejected(status, detail) => {
+            tracing::error!(%status, %detail, "Email provider refused a mailing-list email");
+            // Resend explains itself in `message` (e.g. "You can only send testing emails to
+            // your own email address"); it never contains the API key.
+            let reason = serde_json::from_str::<serde_json::Value>(&detail)
+                .ok()
+                .and_then(|v| v["message"].as_str().map(|m| m.chars().take(300).collect::<String>()))
+                .filter(|m| !m.trim().is_empty());
+            ApiError::Upstream(match reason {
+                Some(reason) => format!("The email service didn't accept the message: {reason}"),
+                None => format!("The email service didn't accept the message ({status}). Please try again in a minute."),
+            })
+        }
         other => {
             tracing::error!(error = %other, "Email provider refused a mailing-list email");
-            ApiError::Upstream("The email service didn't accept the message. Please try again in a minute.".into())
+            ApiError::Upstream("The email service couldn't be reached. Please try again in a minute.".into())
         }
     }
 }
@@ -186,12 +199,21 @@ fn test_recipient(user: &User, site: &Value) -> Option<String> {
         .or_else(|| reply_to(site))
 }
 
-/// POST /sites/{site}/mailing-list/campaigns/test { campaign } → { to }
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TestRequest {
+    campaign: Campaign,
+    /// Send the test here instead of to your own address (e.g. to check another inbox).
+    #[serde(default)]
+    to: Option<String>,
+}
+
+/// POST /sites/{site}/mailing-list/campaigns/test { campaign, to? } → { to }
 #[tracing::instrument(name = "Dashboard sends a test list email", skip(user, site, body, pool, config, email_client), fields(user = %user.username, site = %site))]
 pub async fn send_test(
     SignedIn(user): SignedIn,
     site: web::Path<String>,
-    body: web::Json<CampaignRequest>,
+    body: web::Json<TestRequest>,
     pool: web::Data<PgPool>,
     config: web::Data<DashboardConfig>,
     email_client: web::Data<EmailClient>,
@@ -199,7 +221,15 @@ pub async fn send_test(
     let tenant = site_for(&user, &site)?;
     let site = site_document(&pool, &tenant).await?;
     let look = prepare(&body.campaign, &site)?;
-    let Some(to) = test_recipient(&user, &site) else {
+    let chosen = match body.to.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        Some(to) => Some(
+            SubscriberAddress::parse(to)
+                .map(|_| to.to_string())
+                .map_err(|_| ApiError::BadRequest("Enter a valid email address to send the test to.".into()))?,
+        ),
+        None => None,
+    };
+    let Some(to) = chosen.or_else(|| test_recipient(&user, &site)) else {
         return Err(ApiError::BadRequest("There's no email address to send the test to. Add one to your account.".into()));
     };
     let rendered = render(&body.campaign, &look, &unsubscribe_url(&config, &tenant, "preview"));

@@ -368,8 +368,9 @@ export const api = {
       `${site(siteId)}/mailing-list/campaigns/preview`,
       { campaign },
     ),
-  sendTestCampaign: (siteId: string, campaign: Campaign) =>
-    request<{ to: string }>("POST", `${site(siteId)}/mailing-list/campaigns/test`, { campaign }),
+  /** `to`: another address to send the test to (else your own). */
+  sendTestCampaign: (siteId: string, campaign: Campaign, to?: string) =>
+    request<{ to: string }>("POST", `${site(siteId)}/mailing-list/campaigns/test`, to ? { campaign, to } : { campaign }),
   sendCampaign: (siteId: string, campaign: Campaign) =>
     request<{ id: string; recipients: number; failed: number }>("POST", `${site(siteId)}/mailing-list/campaigns/send`, {
       campaign,
