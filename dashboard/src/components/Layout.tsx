@@ -15,6 +15,7 @@ import {
   Menu,
   Newspaper,
   Package,
+  Share2,
   ShieldCheck,
   ShoppingBag,
   UserRound,
@@ -49,6 +50,7 @@ function useNavItems() {
     main.push({ to: "/prints", label: "Prints", icon: ShoppingBag });
     main.push({ to: "/orders", label: "Orders", icon: Package });
   }
+  if ((pages.has("products") || hasProducts) && terms.isArt) main.push({ to: "/social", label: "Social posts", icon: Share2 });
   if (pages.has("about")) main.push({ to: "/about", label: "About", icon: Info });
   if (pages.has("faq")) main.push({ to: "/faq", label: "FAQ", icon: HelpCircle });
   if (pages.has("contact")) main.push({ to: "/contact", label: "Contact", icon: Mail });

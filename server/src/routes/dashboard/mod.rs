@@ -30,6 +30,7 @@
 //!   PUT    /api/v1/dashboard/sites/{siteId}/artworks/{slug}/store    { originalAvailable } (original by inquiry)
 //!   DELETE /api/v1/dashboard/sites/{siteId}/artworks/{slug}/store    (Remove from store)
 //!   PUT    /api/v1/dashboard/sites/{siteId}/artworks/{slug}/default-print  { print } (what the Prints button opens)
+//!   GET    /api/v1/dashboard/sites/{siteId}/artworks/{slug}/photo    its main photo, same-origin (Social posts)
 //!   GET    /api/v1/dashboard/sites/{siteId}/messages                 messages from the website's forms
 //!   PUT    /api/v1/dashboard/sites/{siteId}/messages/{id}            { read }
 //!   DELETE /api/v1/dashboard/sites/{siteId}/messages/{id}
@@ -56,6 +57,7 @@ mod mailing_list;
 mod media;
 mod messages;
 mod orders;
+mod photos;
 mod prints;
 pub(crate) mod store;
 mod superadmin;
@@ -169,6 +171,7 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
                 .route(web::put().to(prints::update))
                 .route(web::delete().to(prints::delete)),
         )
+        .route("/sites/{site}/artworks/{slug}/photo", web::get().to(photos::photo))
         .route("/sites/{site}/artworks/{slug}/default-print", web::put().to(artworks::set_default_print))
         .route("/sites/{site}/shipping", web::put().to(prints::save_shipping))
         .route("/sites/{site}/orders", web::get().to(orders::list))
