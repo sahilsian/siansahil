@@ -1,15 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ImagePlus, Send, Trash2 } from "lucide-react";
-import { api, type Artwork, type Campaign, type Print } from "../api";
+import { ArrowLeft, Send } from "lucide-react";
+import { api, type Campaign } from "../api";
 import { useSite } from "../session";
 import { useToast } from "../components/Toast";
 import { RichTextEditor } from "../components/RichTextEditor";
-import { ImageLibraryButton } from "../components/ImageLibrary";
-import { prepareImage, previewUrl } from "../lib/images";
-import { formatMoney } from "../lib/money";
-import { Alert, Button, Card, ConfirmDialog, Field, PageHeader, Select, Spinner, TextInput, errorMessage } from "../components/ui";
+import { Alert, Button, Card, ConfirmDialog, Field, PageHeader, Spinner, TextInput, errorMessage } from "../components/ui";
 
 const EMPTY: Campaign = { subject: "", preheader: "", heading: "", body: "", image: null, button: null };
 
@@ -34,28 +31,20 @@ function useDebounced<T>(value: T, ms: number): T {
   return debounced;
 }
 
-/** A ready-made email about one print, to edit before sending. */
-function printEmail(print: Print, artwork: Artwork | undefined, currency: string): Campaign {
-  const title = artwork?.title ?? print.title;
-  const image = print.images[0] ?? artwork?.images[0];
-  const size = `${print.size.width} × ${print.size.height} in`;
-  const edition = print.editionSize ? `Limited edition of ${print.editionSize}` : "Open edition";
-  const price = formatMoney(print.priceCents, print.currency ?? currency);
-  const comingSoon = !!print.comingSoon;
-  return {
-    subject: comingSoon ? `Coming soon: ${title}` : `New print: ${title}`,
-    preheader: print.editionSize ? `${print.title}, only ${print.editionSize} copies.` : `${print.title}, ${size}.`,
-    heading: title,
-    body: [
-      comingSoon
-        ? `A new print of **${title}** is on its way, and you're hearing about it first.`
-        : `A new print of **${title}** is out now, and you're hearing about it first.`,
-      `- ${print.title}\n- ${size}\n- ${edition}\n- ${price}`,
-      comingSoon ? "I'll email you again the moment it's available." : "Thank you for following along.",
-    ].join("\n\n"),
-    image: image ? { url: image.url, alt: image.alternativeText || title } : null,
-    button: { label: comingSoon ? "See the print" : "Shop the drop", url: `/prints/${print.slug}` },
-  };
+/**
+ * The email is just a subject and the editor's text. Older emails (reused from the list) may
+ * have a separate heading, picture and button: fold them into the text, in the order the email
+ * showed them, so everything that will be sent is in the editor.
+ */
+function intoBody(c: Campaign): Campaign {
+  const parts = [
+    c.image ? `![${c.image.alt.replace(/[[\]]/g, "")}](${c.image.url})` : "",
+    c.heading.trim() ? `## ${c.heading.trim()}` : "",
+    c.body.trim(),
+    c.button ? `[${c.button.label.replace(/[[\]]/g, "")}](${c.button.url})` : "",
+  ].filter(Boolean);
+  // No preview-text box any more either, so nothing hidden is sent.
+  return { ...c, preheader: "", heading: "", image: null, button: null, body: parts.join("\n\n") };
 }
 
 export function SendEmail() {
@@ -65,16 +54,13 @@ export function SendEmail() {
   const queryClient = useQueryClient();
   const location = useLocation();
   const reused = (location.state as { campaign?: Campaign } | null)?.campaign;
-  const [campaign, setCampaign] = useState<Campaign>(() => (reused ? { ...EMPTY, ...reused } : loadDraft(site.id) ?? EMPTY));
-  const [printSlug, setPrintSlug] = useState("");
+  const [campaign, setCampaign] = useState<Campaign>(() => intoBody(reused ? { ...EMPTY, ...reused } : loadDraft(site.id) ?? EMPTY));
   const [testing, setTesting] = useState(false);
   // Where tests go; empty = your own address. Remembered on this computer.
   const [testTo, setTestTo] = useState(() => localStorage.getItem("testEmailTo") ?? "");
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
 
   const update = (patch: Partial<Campaign>) => setCampaign((c) => ({ ...c, ...patch }));
 
@@ -87,10 +73,6 @@ export function SendEmail() {
     }
   }, [campaign, site.id]);
 
-  const prints = useQuery({ queryKey: ["prints", site.id], queryFn: () => api.prints(site.id), enabled: site.features?.prints !== false });
-  const artworks = useQuery({ queryKey: ["artworks", site.id], queryFn: () => api.artworks(site.id) });
-  const bySlug = useMemo(() => new Map((artworks.data?.artworks ?? []).map((a) => [a.slug, a])), [artworks.data]);
-
   const debounced = useDebounced(campaign, 450);
   const preview = useQuery({
     queryKey: ["email-preview", site.id, debounced],
@@ -98,28 +80,6 @@ export function SendEmail() {
     placeholderData: keepPreviousData,
   });
   const recipients = preview.data?.recipients ?? 0;
-
-  const choosePrint = (slug: string) => {
-    setPrintSlug(slug);
-    const print = prints.data?.prints.find((p) => p.slug === slug);
-    if (print) setCampaign(printEmail(print, bySlug.get(print.painting), prints.data?.currency ?? "CAD"));
-  };
-
-  const upload = async (files: FileList | null) => {
-    const file = files?.[0];
-    if (!file) return;
-    setUploading(true);
-    try {
-      const { blob, name } = await prepareImage(file);
-      const image = await api.uploadImage(site.id, blob, name);
-      update({ image: { url: image.url, alt: campaign.heading || "" } });
-    } catch (e) {
-      toast.error(errorMessage(e));
-    } finally {
-      setUploading(false);
-      if (fileInput.current) fileInput.current.value = "";
-    }
-  };
 
   const sendTest = async () => {
     setErrorText(null);
@@ -158,7 +118,7 @@ export function SendEmail() {
     }
   };
 
-  const ready = campaign.subject.trim() !== "" && (campaign.heading.trim() !== "" || campaign.body.trim() !== "");
+  const ready = campaign.subject.trim() !== "" && campaign.body.trim() !== "";
 
   return (
     <div>
@@ -167,106 +127,19 @@ export function SendEmail() {
       </Link>
       <PageHeader
         title="Email your list"
-        description="Write an email, check the preview, send yourself a test, then send it to everyone on your mailing list."
+        description="Write a subject and your message (add pictures anywhere in it), check the preview, send yourself a test, then send it to everyone on your mailing list."
       />
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="space-y-5">
-          {site.features?.prints !== false && (prints.data?.prints.length ?? 0) > 0 && (
-            <Card title="Start from a print" description="Fills in the email from a print: picture, details and a button to its page. You can change everything after.">
-              <Field label="Print">
-                {(id) => (
-                  <Select id={id} value={printSlug} onChange={(e) => choosePrint(e.target.value)}>
-                    <option value="">Choose a print…</option>
-                    {prints.data?.prints.map((p) => (
-                      <option key={p.slug} value={p.slug}>
-                        {(bySlug.get(p.painting)?.title ?? p.painting) + " · " + p.title}
-                        {p.comingSoon ? " (coming soon)" : p.soldOut ? " (sold out)" : ""}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Field>
-            </Card>
-          )}
-
-          <Card title="Inbox">
+          <Card>
             <Field label="Subject" hint="What people see in their inbox. Keep it short.">
               {(id) => <TextInput id={id} value={campaign.subject} maxLength={200} onChange={(e) => update({ subject: e.target.value })} placeholder="New print: Sunflowers" />}
             </Field>
-            <Field label="Preview text" hint="The grey line shown after the subject in most inboxes. Optional.">
-              {(id) => <TextInput id={id} value={campaign.preheader} maxLength={300} onChange={(e) => update({ preheader: e.target.value })} />}
-            </Field>
           </Card>
 
-          <Card title="Picture" description="One large picture at the top of the email.">
-            {campaign.image ? (
-              <div className="space-y-3">
-                <img src={previewUrl(campaign.image.url, site.url)} alt="" className="max-h-72 w-full rounded-lg bg-stone-100 object-contain" />
-                <Field label="Picture description (for screen readers)">
-                  {(id) => (
-                    <TextInput id={id} value={campaign.image?.alt ?? ""} onChange={(e) => campaign.image && update({ image: { ...campaign.image, alt: e.target.value } })} />
-                  )}
-                </Field>
-              </div>
-            ) : (
-              <p className="text-sm text-stone-500">No picture.</p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" busy={uploading} onClick={() => fileInput.current?.click()}>
-                <ImagePlus size={18} /> {uploading ? "Uploading…" : "Upload"}
-              </Button>
-              <ImageLibraryButton
-                siteId={site.id}
-                siteUrl={site.url}
-                current={[]}
-                onPick={(images) => images[0] && update({ image: { url: images[0].url, alt: images[0].alternativeText || campaign.heading } })}
-              />
-              {campaign.image && (
-                <Button variant="ghost" className="text-red-700" onClick={() => update({ image: null })}>
-                  <Trash2 size={18} /> Remove
-                </Button>
-              )}
-              <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" hidden onChange={(e) => upload(e.target.files)} />
-            </div>
-          </Card>
-
-          <Card title="Message">
-            <Field label="Heading">
-              {(id) => <TextInput id={id} value={campaign.heading} maxLength={300} onChange={(e) => update({ heading: e.target.value })} />}
-            </Field>
-            <div className="space-y-1.5">
-              <p className="text-sm font-medium text-stone-800">Text</p>
-              <RichTextEditor value={campaign.body} onChange={(body) => update({ body })} images={{ siteId: site.id, siteUrl: site.url }} />
-            </div>
-          </Card>
-
-          <Card title="Button" description="A button under the text, e.g. to the print's page.">
-            {campaign.button ? (
-              <>
-                <Field label="Button text">
-                  {(id) => (
-                    <TextInput id={id} value={campaign.button?.label ?? ""} maxLength={60} onChange={(e) => campaign.button && update({ button: { ...campaign.button, label: e.target.value } })} />
-                  )}
-                </Field>
-                <Field label="Link" hint="A page on your site like /prints/sunflowers, or a full web address.">
-                  {(id) => (
-                    <TextInput id={id} value={campaign.button?.url ?? ""} onChange={(e) => campaign.button && update({ button: { ...campaign.button, url: e.target.value } })} />
-                  )}
-                </Field>
-                <div>
-                  <Button variant="ghost" className="text-red-700" onClick={() => update({ button: null })}>
-                    <Trash2 size={18} /> Remove button
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <div>
-                <Button variant="secondary" onClick={() => update({ button: { label: "Shop the drop", url: "/prints" } })}>
-                  Add a button
-                </Button>
-              </div>
-            )}
+          <Card title="Message" description="Format text with the toolbar. Use the picture buttons to upload or choose an image; it goes where your cursor is.">
+            <RichTextEditor value={campaign.body} onChange={(body) => update({ body })} images={{ siteId: site.id, siteUrl: site.url }} />
           </Card>
         </div>
 
