@@ -1264,13 +1264,32 @@ async fn the_print_page_buys_several_copies_and_counts_them_against_the_edition(
         assert!(session.contains(expected), "{expected} missing from {session}");
     }
 
+    // Those two copies are held while that checkout is open (it closes unpaid after 30 minutes).
+    assert!(session.contains("expires_at="), "{session}");
+    let hold_of = |form: &str| form.split("metadata%5Breservation%5D=").nth(1).unwrap().split('&').next().unwrap().to_string();
+    let first_hold = hold_of(&session);
+    assert_eq!(start_checkout(&app, "old-big", 2).await.0, StatusCode::BAD_REQUEST, "only 1 left to hold");
+    assert_eq!(start_checkout(&app, "old-big", 1).await.0, StatusCode::OK);
+    let (status, body) = start_checkout(&app, "old-big", 1).await;
+    assert_eq!(status, StatusCode::CONFLICT, "every copy is sold or held: {body}");
+    assert!(body["message"].as_str().unwrap().contains("other buyers"), "{body}");
+    // The second checkout closes unpaid: its copy is free again.
+    let sessions: Vec<String> =
+        stripe_calls(&app).await.into_iter().filter(|(p, _)| p == "/v1/checkout/sessions").map(|(_, form)| form).collect();
+    assert_eq!(sessions.len(), 2, "the refused one never reached Stripe");
+    let expired = json!({ "type": "checkout.session.expired", "data": { "object": {
+        "id": "cs_gone", "payment_status": "unpaid", "metadata": { "reservation": hold_of(&sessions[1]) } } } });
+    assert_eq!(deliver(&app, "acme", &expired, common::STRIPE_WEBHOOK_SECRET).await, StatusCode::OK);
+    let (held,): (i64,) = sqlx::query_as("SELECT COALESCE(SUM(quantity), 0)::BIGINT FROM print_reservations").fetch_one(&app.db_pool).await.unwrap();
+    assert_eq!(held, 2, "only the first checkout still holds copies");
+
     // A coming-soon print can't be bought yet.
     assert_eq!(start_checkout(&app, "old-small", 1).await.0, StatusCode::CONFLICT);
 
     // Paid: recorded as two copies, leaving one.
     let mut paid = paid_checkout("cs_multi", "");
     paid["data"]["object"]["payment_link"] = Value::Null;
-    paid["data"]["object"]["metadata"] = json!({ "tenant": "acme", "print": "old-big", "quantity": "2" });
+    paid["data"]["object"]["metadata"] = json!({ "tenant": "acme", "print": "old-big", "quantity": "2", "reservation": first_hold });
     paid["data"]["object"]["shipping_cost"] = json!({ "shipping_rate": pickup_rate });
     assert_eq!(deliver(&app, "acme", &paid, common::STRIPE_WEBHOOK_SECRET).await, StatusCode::OK);
     let (_, orders) = artist.get("/sites/acme/orders").await;
@@ -1278,6 +1297,8 @@ async fn the_print_page_buys_several_copies_and_counts_them_against_the_edition(
     assert_eq!(orders["orders"][0]["shippingMethod"], "Free local pickup");
     assert_eq!(orders["orders"][0]["printSlug"], "old-big");
     assert_eq!(get_print("old-big").await["maxQuantity"], 1);
+    let (held,): (i64,) = sqlx::query_as("SELECT COALESCE(SUM(quantity), 0)::BIGINT FROM print_reservations").fetch_one(&app.db_pool).await.unwrap();
+    assert_eq!(held, 0, "paid: the order counts instead of the hold");
     assert_eq!(start_checkout(&app, "old-big", 2).await.0, StatusCode::BAD_REQUEST);
 
     // The thank-you page reads the order back from Stripe: the print, copies and totals.

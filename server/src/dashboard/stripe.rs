@@ -331,6 +331,9 @@ impl StripeAccount<'_> {
             ("cancel_url".to_string(), checkout.cancel_url.to_string()),
             ("metadata[quantity]".to_string(), checkout.quantity.to_string()),
         ];
+        if let Some(at) = checkout.expires_at {
+            form.push(("expires_at".to_string(), at.to_string()));
+        }
         for (i, country) in checkout.shipping_countries.iter().enumerate() {
             form.push((format!("shipping_address_collection[allowed_countries][{i}]"), country.clone()));
         }
@@ -395,6 +398,8 @@ pub struct NewCheckout<'a> {
     pub metadata: &'a [(&'a str, &'a str)],
     /// The site's look on Stripe's checkout page (`None` = the account's default).
     pub branding: Option<&'a CheckoutBranding>,
+    /// When Stripe closes the checkout if it isn't paid (unix seconds; 30 min to 24 h ahead).
+    pub expires_at: Option<i64>,
 }
 
 /// Checkout page look (Stripe's `branding_settings`), taken from the site's theme.

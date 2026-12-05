@@ -66,13 +66,12 @@ export const Content = ({title, description, image, images = [], tabs, store, pr
                         </div>
                     </div>
                     <Typography level={"p"} value={description}></Typography>
-                    {/* The original can't be bought or inquired about (prints may still be). */}
-                    {!originalAvailable && availability?.status !== "available" && (
-                        <Typography secondary level={"p"} value={labels.originalUnavailable ?? "Original currently unavailable"} />
-                    )}
                     {/* Prints button (and "original available, inquire"), under the description. */}
                     {forSaleText && <div className={"mt-5"}>{forSaleText}</div>}
-                    {availability && <AvailabilityBox title={title} availability={availability} />}
+                    {/* Unavailable shows nothing, unless the artwork has its own note (e.g. "Personal collection"). */}
+                    {availability && (availability.status !== "unavailable" || availability.label?.trim()) && (
+                        <AvailabilityBox title={title} availability={availability} />
+                    )}
                     {/* Sites where every item can be inquired about (e.g. events to book), unless the box above already offers it. */}
                     {theme.itemInquiry && availability?.status !== "available" && (
                         <div className={"mt-5"}>
@@ -109,7 +108,7 @@ function AvailabilityBox({title, availability}: { title: string; availability: A
                     <span className={"font-serif text-[1rem] text-[var(--color-sold)]"}>{labels.sold}</span>
                 )}
                 {status === "unavailable" && (
-                    <Typography secondary level={"6"} value={label ?? labels.unavailable} />
+                    <Typography secondary level={"6"} value={label ?? ""} />
                 )}
             </div>
             {status === "available" && (
@@ -124,9 +123,8 @@ function AvailabilityBox({title, availability}: { title: string; availability: A
 }
 
 /**
- * Every print coming soon: "Prints coming soon, join my mailing list…" over the signup, no button.
- * Otherwise:
  * [Prints]   (one button: to this painting's default print, else its first on sale; its page lists every size)
+ * (every print coming soon: then the drop signup)
  * This item is also available for original, inquire
  */
 function ForSaleText({title, prints, originalAvailable}: { title: string; prints: PrintLink[]; originalAvailable: boolean }) {
@@ -134,14 +132,11 @@ function ForSaleText({title, prints, originalAvailable}: { title: string; prints
     // The default print chosen in the dashboard (unless sold out); otherwise one that can be bought
     // now, then one coming soon, then any (sold out).
     const allComingSoon = prints.length > 0 && prints.every((p) => p.comingSoon)
-    const target = allComingSoon ? undefined : prints.find((p) => p.isDefault && !p.soldOut)
+    const target = prints.find((p) => p.isDefault && !p.soldOut)
         ?? prints.find((p) => !p.soldOut && !p.comingSoon) ?? prints.find((p) => !p.soldOut) ?? prints[0]
     return (
         // Same size as the tab text below it (rich-text paragraphs), without their bottom margin.
         <div className={`space-y-3 ${getRichFontStyles("p").replace("mb-5", "")}`}>
-            {allComingSoon && (
-                <MailingList2 title={labels.printsComingSoon ?? "Prints coming soon, join my mailing list to get notified"} />
-            )}
             {target && (
                 <Link
                     to={"/prints/$slug"}
@@ -151,6 +146,10 @@ function ForSaleText({title, prints, originalAvailable}: { title: string; prints
                 >
                     {labels.prints ?? "Prints"}
                 </Link>
+            )}
+            {/* Every print still coming soon: a signup for the drop, under the button. */}
+            {allComingSoon && (
+                <MailingList2 title={labels.printsComingSoon ?? "Prints coming soon, join my mailing list to get notified"} />
             )}
             {originalAvailable && (
                 <p>

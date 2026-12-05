@@ -43,7 +43,8 @@ export function cardStatusLabel(
     switch (availability?.status) {
         case "available": return availability.price?.trim() || labels.available;
         case "sold": return labels.sold;
-        case "unavailable": return availability.label ?? labels.unavailable;
+        // Nothing, unless the artwork has its own note (e.g. "Personal Collection").
+        case "unavailable": return availability.label?.trim() || null;
         default: return null;
     }
 }

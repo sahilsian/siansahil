@@ -6,17 +6,21 @@
 //! Creates a one-off Stripe Checkout Session for that many copies, with the site's
 //! shipping and thank-you page. The sale is recorded by `routes::stripe_webhook`, which
 //! finds the print from the session's `metadata.print` and the copies from `metadata.quantity`.
+//!
+//! Limited editions: the copies are held (`print_reservations`) before the checkout opens,
+//! one buyer at a time per print, so the last copies can't be sold twice. Stripe closes an
+//! unpaid checkout after 30 minutes, and its hold ends then (or once it's paid).
 
 use actix_web::{web, HttpResponse};
 use serde_json::{json, Value};
 use sqlx::PgPool;
 
 use crate::content::{get_document, DocType, DocumentKey, DocumentLookup, TenantId, SITE_KEY};
-use crate::dashboard::orders::{copies_sold, NewOrder};
+use crate::dashboard::orders::{copies_held, copies_sold, release_hold, NewOrder};
 use crate::dashboard::prints::{
-    is_live, max_quantity, public_print, shipping_countries, shipping_option, shipping_rate_ids, success_url, PrintStripe,
+    is_limited, is_live, max_quantity, public_print, shipping_countries, shipping_option, shipping_rate_ids, success_url, PrintStripe,
 };
-use crate::dashboard::stripe::{CheckoutBranding, NewCheckout, Stripe};
+use crate::dashboard::stripe::{CheckoutBranding, NewCheckout, Stripe, StripeAccount};
 use crate::routes::dashboard::store::currency_of;
 use crate::routes::error::ApiError;
 
@@ -47,17 +51,94 @@ pub async fn print_checkout(
     let account = stripe.account(&tenant).filter(|a| !a.is_offline()).ok_or_else(unavailable)?;
     let price_id = PrintStripe::from_print(&print).price_id.filter(|id| !account.is_stale_id(id)).ok_or_else(unavailable)?;
 
-    let sold = copies_sold(pool.get_ref(), &tenant, slug.as_ref()).await?;
-    let max = max_quantity(&print, sold);
-    if max == 0 {
-        return Err(ApiError::Conflict("Sorry, this print has sold out.".into()));
+    // Limited editions hold their copies until the checkout is paid or closes.
+    let hold = if is_limited(&print) {
+        Some(hold_copies(&pool, &tenant, slug.as_ref(), &print, body.quantity).await?)
+    } else {
+        let sold = copies_sold(pool.get_ref(), &tenant, slug.as_ref()).await?;
+        check_quantity(body.quantity, max_quantity(&print, sold))?;
+        None
+    };
+    let hold_id = hold.map(|id| id.to_string());
+    let result = open_checkout(&pool, &tenant, &slug, &account, &price_id, body.quantity, hold_id.as_deref()).await;
+    if result.is_err() {
+        // No checkout opened: let the copies go straight away.
+        if let Some(id) = &hold_id {
+            release_hold(pool.get_ref(), &tenant, id).await?;
+        }
     }
-    if body.quantity == 0 || i64::from(body.quantity) > max {
+    let url = result?;
+    tracing::info!(quantity = body.quantity, held = hold_id.is_some(), "Checkout started");
+    Ok(HttpResponse::Ok().json(json!({ "url": url })))
+}
+
+/// How long Stripe keeps an unpaid checkout open (its shortest allowed is 30 minutes).
+const CHECKOUT_MINUTES: i64 = 31;
+/// A hold outlives its checkout a little, so a payment made in the last moment (whose
+/// webhook may arrive a few minutes late) is still covered.
+const HOLD_MINUTES: i64 = 45;
+
+fn check_quantity(quantity: u32, max: i64) -> Result<(), ApiError> {
+    if quantity == 0 || i64::from(quantity) > max {
         let message = if max == 1 { "Only 1 copy can be bought.".to_string() } else { format!("Choose between 1 and {max} copies.") };
         return Err(ApiError::BadRequest(message));
     }
+    Ok(())
+}
 
-    let site = match get_document(&pool, &tenant, DocType::Site, SITE_KEY).await? {
+/// Hold `quantity` copies of a limited edition, counting copies sold and copies held by
+/// other checkouts. Buyers of the same print take turns (a database lock), so two can't
+/// both get the last copy.
+async fn hold_copies(pool: &PgPool, tenant: &TenantId, slug: &str, print: &Value, quantity: u32) -> Result<uuid::Uuid, ApiError> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("print-copies/{}/{slug}", tenant.as_ref()))
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM print_reservations WHERE expires_at < now() - interval '1 day'").execute(&mut *tx).await?;
+    let sold = copies_sold(&mut *tx, tenant, slug).await?;
+    if max_quantity(print, sold) == 0 {
+        return Err(ApiError::Conflict("Sorry, this print has sold out.".into()));
+    }
+    let held = copies_held(&mut *tx, tenant, slug).await?;
+    let max = max_quantity(print, sold + held);
+    if max == 0 {
+        return Err(ApiError::Conflict(
+            "The last copies are in other buyers' checkouts right now. Any that aren't paid for are released within 30 minutes, so please try again soon."
+                .into(),
+        ));
+    }
+    check_quantity(quantity, max)?;
+    let id = uuid::Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO print_reservations (id, tenant_id, print_slug, quantity, expires_at)
+         VALUES ($1, $2, $3, $4, now() + make_interval(mins => $5))",
+    )
+    .bind(id)
+    .bind(tenant.as_ref())
+    .bind(slug)
+    .bind(quantity as i32)
+    .bind(HOLD_MINUTES as i32)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(id)
+}
+
+/// The Stripe checkout page for `quantity` copies; `hold` rides along in its metadata so the
+/// webhook can end the hold when it's paid or expires.
+async fn open_checkout(
+    pool: &PgPool,
+    tenant: &TenantId,
+    slug: &DocumentKey,
+    account: &StripeAccount<'_>,
+    price_id: &str,
+    quantity: u32,
+    hold: Option<&str>,
+) -> Result<String, ApiError> {
+    let unavailable = || ApiError::Conflict("This print can't be bought online right now.".into());
+
+    let site = match get_document(pool, tenant, DocType::Site, SITE_KEY).await? {
         DocumentLookup::Found(site) => site,
         _ => return Err(ApiError::TenantNotFound),
     };
@@ -71,17 +152,22 @@ pub async fn print_checkout(
         shipping_rate_ids(&site, &currency).into_iter().filter(|id| !account.is_stale_id(id)).collect();
     let countries = shipping_countries(&site);
     let branding = checkout_branding(&site);
+    let mut metadata = vec![("tenant", tenant.as_ref()), ("print", slug.as_ref())];
+    if let Some(hold) = hold {
+        metadata.push(("reservation", hold));
+    }
 
     let url = account
         .create_checkout_session(&NewCheckout {
-            price_id: &price_id,
-            quantity: body.quantity,
+            price_id,
+            quantity,
             shipping_countries: &countries,
             shipping_rates: &shipping,
             success_url: &success,
             cancel_url: &cancel,
-            metadata: &[("tenant", tenant.as_ref()), ("print", slug.as_ref())],
+            metadata: &metadata,
             branding: Some(&branding),
+            expires_at: Some(chrono::Utc::now().timestamp() + CHECKOUT_MINUTES * 60),
         })
         .await
         .map_err(|e| {
@@ -89,8 +175,7 @@ pub async fn print_checkout(
             ApiError::Upstream("Checkout couldn't be started. Please try again in a moment.".into())
         })?
         .ok_or_else(unavailable)?;
-    tracing::info!(quantity = body.quantity, "Checkout started");
-    Ok(HttpResponse::Ok().json(json!({ "url": url })))
+    Ok(url)
 }
 
 /// GET /api/v1/checkout/{tenantId}/sessions/{sessionId} → the order confirmation shown on

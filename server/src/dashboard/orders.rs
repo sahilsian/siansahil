@@ -112,6 +112,30 @@ pub async fn copies_sold(executor: impl PgExecutor<'_>, tenant: &TenantId, print
     Ok(n)
 }
 
+/// Copies held by checkouts still in progress (see `print_reservations`).
+pub async fn copies_held(executor: impl PgExecutor<'_>, tenant: &TenantId, print_slug: &str) -> Result<i64, sqlx::Error> {
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COALESCE(SUM(quantity), 0)::BIGINT FROM print_reservations
+         WHERE tenant_id = $1 AND print_slug = $2 AND expires_at > now()",
+    )
+    .bind(tenant.as_ref())
+    .bind(print_slug)
+    .fetch_one(executor)
+    .await?;
+    Ok(n)
+}
+
+/// End a checkout's hold on its copies (it was paid, or Stripe expired it).
+pub async fn release_hold(executor: impl PgExecutor<'_>, tenant: &TenantId, reservation: &str) -> Result<(), sqlx::Error> {
+    let Ok(id) = uuid::Uuid::parse_str(reservation) else { return Ok(()) };
+    sqlx::query("DELETE FROM print_reservations WHERE tenant_id = $1 AND id = $2")
+        .bind(tenant.as_ref())
+        .bind(id)
+        .execute(executor)
+        .await?;
+    Ok(())
+}
+
 /// True when a limited edition has no copies left.
 pub fn is_sold_out(edition_size: Option<u64>, sold: i64) -> bool {
     edition_size.is_some_and(|n| sold >= n as i64)

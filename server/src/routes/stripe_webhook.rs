@@ -2,7 +2,8 @@
 //!   POST /api/v1/stripe/{tenantId}/webhook
 //!
 //! Set up in each site's Stripe dashboard (Developers → Webhooks) with the event
-//! `checkout.session.completed` (and `checkout.session.async_payment_succeeded`),
+//! `checkout.session.completed`, `checkout.session.async_payment_succeeded` and
+//! `checkout.session.expired` (which frees the copies an unpaid checkout was holding),
 //! then put the endpoint's signing secret in `APP_STRIPE__WEBHOOK_SECRETS__<SITEID>`.
 //!
 //! For each paid checkout: records the order once, marks a limited edition sold out
@@ -14,7 +15,7 @@ use serde_json::{json, Value};
 use sqlx::PgPool;
 
 use crate::content::{get_document, DocType, DocumentLookup, TenantId, SITE_KEY};
-use crate::dashboard::orders::{address_lines, copies_sold, is_sold_out, record_order, NewOrder};
+use crate::dashboard::orders::{address_lines, copies_sold, is_sold_out, record_order, release_hold, NewOrder};
 use crate::dashboard::prints::{display_name, shipping_label, PrintStripe};
 use crate::dashboard::stripe::{verify_webhook_signature, Stripe};
 use crate::email_client::{Email, EmailClient, EmailError};
@@ -53,6 +54,13 @@ pub async fn receive(
     match kind {
         "checkout.session.completed" | "checkout.session.async_payment_succeeded" if paid => {
             handle_paid_checkout(&pool, &email_client, &config, &tenant, session).await?;
+        }
+        // Closed unpaid: its copies are free again.
+        "checkout.session.expired" => {
+            if let Some(hold) = session["metadata"]["reservation"].as_str() {
+                release_hold(pool.get_ref(), &tenant, hold).await?;
+                tracing::info!("Unpaid checkout expired; its copies are released");
+            }
         }
         // Anything else (incl. unpaid/pending checkouts) is acknowledged and ignored.
         _ => tracing::info!(kind, "Ignored Stripe event"),
@@ -123,6 +131,11 @@ async fn handle_paid_checkout(
         tracing::info!(session = %order.stripe_session_id, "Checkout already recorded");
         return Ok(());
     };
+
+    // The order now counts these copies, so the checkout's hold ends.
+    if let Some(hold) = session["metadata"]["reservation"].as_str() {
+        release_hold(&mut *tx, tenant, hold).await?;
+    }
 
     // The last copy of a limited edition: sold out from now on.
     if let Some((slug, mut doc)) = print {
