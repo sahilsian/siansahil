@@ -64,6 +64,8 @@ export interface SiteLabels {
     notifyPlaceholder?: string;
     notifySubmit?: string;
     notifySuccess?: string;
+    /** Artwork page, when every print of it is coming soon: the title over the signup. */
+    printsComingSoon?: string;
     /** Gallery card button for paintings with prints on sale. */
     printsAvailable?: string;
     /** Painting page line under the description when the original can't be bought. */

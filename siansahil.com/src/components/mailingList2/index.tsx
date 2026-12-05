@@ -5,6 +5,8 @@ import {subscribeToMailingList} from "@/lib/api/client.ts";
 interface MailingList2Props {
     /** Placeholder in the email field (default "hello@world.com"). */
     placeholder?: string
+    /** The title over the field (default: the site's notify label, "Get notified when this drops"). */
+    title?: string
     className?: string
 }
 
@@ -14,14 +16,14 @@ type Mode = "idle" | "pending" | "success" | "error"
  * A compact mailing-list signup: one email input and a submit button, side by side.
  * Used under "Coming soon" on prints that aren't on sale yet.
  */
-const MailingList2 = ({placeholder, className = ""}: MailingList2Props) => {
+const MailingList2 = ({placeholder, title: titleProp, className = ""}: MailingList2Props) => {
     const {labels, messages} = useSite()
     const [email, setEmail] = useState("")
     const [mode, setMode] = useState<Mode>("idle")
     const disabled = mode === "pending" || mode === "success"
     const inputId = useId()
     // The title over the field (the site label was its placeholder before).
-    const title = labels.notifyPlaceholder ?? "Get notified when this drops"
+    const title = titleProp ?? labels.notifyPlaceholder ?? "Get notified when this drops"
 
     const submit = async (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault()

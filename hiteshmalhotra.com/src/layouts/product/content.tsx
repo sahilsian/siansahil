@@ -13,6 +13,7 @@ import {forSale} from "@/lib/store";
 import {getRichFontStyles} from "@/components/typography/richFonts.ts";
 import {getButtonType} from "@/components/routerButton/button.ts";
 import {useSite} from "@/contexts/site/siteContext.tsx";
+import MailingList2 from "@/components/mailingList2";
 
 interface ContentProps {
     type?: string;
@@ -123,6 +124,8 @@ function AvailabilityBox({title, availability}: { title: string; availability: A
 }
 
 /**
+ * Every print coming soon: "Prints coming soon, join my mailing list…" over the signup, no button.
+ * Otherwise:
  * [Prints]   (one button: to this painting's default print, else its first on sale; its page lists every size)
  * This item is also available for original, inquire
  */
@@ -130,11 +133,15 @@ function ForSaleText({title, prints, originalAvailable}: { title: string; prints
     const { labels } = useSite()
     // The default print chosen in the dashboard (unless sold out); otherwise one that can be bought
     // now, then one coming soon, then any (sold out).
-    const target = prints.find((p) => p.isDefault && !p.soldOut)
+    const allComingSoon = prints.length > 0 && prints.every((p) => p.comingSoon)
+    const target = allComingSoon ? undefined : prints.find((p) => p.isDefault && !p.soldOut)
         ?? prints.find((p) => !p.soldOut && !p.comingSoon) ?? prints.find((p) => !p.soldOut) ?? prints[0]
     return (
         // Same size as the tab text below it (rich-text paragraphs), without their bottom margin.
         <div className={`space-y-3 ${getRichFontStyles("p").replace("mb-5", "")}`}>
+            {allComingSoon && (
+                <MailingList2 title={labels.printsComingSoon ?? "Prints coming soon, join my mailing list to get notified"} />
+            )}
             {target && (
                 <Link
                     to={"/prints/$slug"}
