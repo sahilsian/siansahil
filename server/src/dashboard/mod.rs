@@ -2,6 +2,7 @@
 //! HTTP routes live in `routes::dashboard`.
 
 pub mod accounts;
+pub mod drops;
 pub mod media;
 pub mod orders;
 pub mod prints;

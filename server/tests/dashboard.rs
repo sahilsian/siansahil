@@ -1518,3 +1518,34 @@ async fn website_form_messages_land_in_the_dashboard_with_their_files() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(artist.get("/sites/acme/messages").await.1["messages"], json!([]));
 }
+
+#[actix_web::test]
+async fn print_drops_list_gallery_items_for_the_website_map() {
+    let app = spawn_app().await;
+    seed_sites(&app).await;
+    let boss = superadmin(&app).await;
+    let artist = editor(&app, &boss).await;
+    let get = |path: String| async move { reqwest::get(path).await.unwrap() };
+
+    let (status, _) = artist.put("/sites/acme/drops/2026", json!({ "drop": { "title": "2026", "artworks": ["nope"] } })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "only the site's own gallery items");
+    let (status, body) =
+        artist.put("/sites/acme/drops/2026", json!({ "drop": { "title": "2026", "description": "Plein air", "artworks": ["old"] } })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(artist.get("/sites/acme/drops").await.1["drops"][0]["artworks"], json!(["old"]));
+    assert_eq!(artist.get("/sites/other/drops").await.0, StatusCode::FORBIDDEN);
+
+    // The website: a Drops link from the site, and the drop with its pieces.
+    let site: Value = get(format!("{}/api/v1/content/acme/site", app.address)).await.json().await.unwrap();
+    assert_eq!(site["drops"], json!([{ "slug": "2026", "title": "2026" }]));
+    let drop: Value = get(format!("{}/api/v1/content/acme/drops/2026", app.address)).await.json().await.unwrap();
+    assert_eq!(drop["title"], "2026");
+    assert_eq!(drop["artworks"][0]["slug"], "old");
+    assert_eq!(drop["artworks"][0]["title"], "Old");
+    let other: Value = get(format!("{}/api/v1/content/other/site", app.address)).await.json().await.unwrap();
+    assert_eq!(other["drops"], json!([]));
+
+    let (status, _) = artist.delete("/sites/acme/drops/2026").await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(get(format!("{}/api/v1/content/acme/drops/2026", app.address)).await.status(), StatusCode::NOT_FOUND);
+}

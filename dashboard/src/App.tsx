@@ -17,6 +17,7 @@ import { PrintEditor, Prints } from "./pages/Prints";
 import { Orders } from "./pages/Orders";
 import { Messages } from "./pages/Messages";
 import { SocialPosts } from "./pages/SocialPosts";
+import { DropEditor, Drops } from "./pages/Drops";
 
 function PageText({ slug, title, description }: { slug: string; title: string; description?: string }) {
   const { site } = useSite();
@@ -100,6 +101,9 @@ export function App() {
         <Route path="orders" element={<Orders />} />
         <Route path="messages" element={<Messages />} />
         <Route path="social" element={<SocialPosts />} />
+        <Route path="drops" element={<Drops />} />
+        <Route path="drops/new" element={<DropEditor />} />
+        <Route path="drops/:slug" element={<DropEditor />} />
         <Route path="prints" element={<Prints />} />
         <Route path="prints/new" element={<PrintEditor />} />
         <Route path="prints/:slug" element={<PrintEditor />} />

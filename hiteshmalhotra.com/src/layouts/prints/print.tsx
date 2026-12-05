@@ -139,7 +139,7 @@ const PurchaseRow = ({print}: {print: PrintDoc}) => {
             <div className="flex flex-col items-start gap-6">
                 <button type="button" disabled className={OUTLINE_BUTTON}>{labels.comingSoon ?? "Coming soon"}</button>
                 <DropDescription text={print.dropDescription} />
-                <MailingList2 />
+                <MailingList2 title={labels.printsComingSoon ?? "Prints coming soon, join my mailing list to get notified"} />
             </div>
         );
     }

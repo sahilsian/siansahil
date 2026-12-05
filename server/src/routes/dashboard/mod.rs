@@ -31,6 +31,9 @@
 //!   DELETE /api/v1/dashboard/sites/{siteId}/artworks/{slug}/store    (Remove from store)
 //!   PUT    /api/v1/dashboard/sites/{siteId}/artworks/{slug}/default-print  { print } (what the Prints button opens)
 //!   GET    /api/v1/dashboard/sites/{siteId}/artworks/{slug}/photo    its main photo, same-origin (Social posts)
+//!   GET    /api/v1/dashboard/sites/{siteId}/drops                    print drops (newest first)
+//!   PUT    /api/v1/dashboard/sites/{siteId}/drops/{slug}             { drop: { title, description, artworks } }
+//!   DELETE /api/v1/dashboard/sites/{siteId}/drops/{slug}
 //!   GET    /api/v1/dashboard/sites/{siteId}/messages                 messages from the website's forms
 //!   PUT    /api/v1/dashboard/sites/{siteId}/messages/{id}            { read }
 //!   DELETE /api/v1/dashboard/sites/{siteId}/messages/{id}
@@ -53,6 +56,7 @@ pub mod account_admin;
 mod artworks;
 mod auth;
 mod documents;
+mod drops;
 mod mailing_list;
 mod media;
 mod messages;
@@ -176,6 +180,12 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
         .route("/sites/{site}/shipping", web::put().to(prints::save_shipping))
         .route("/sites/{site}/orders", web::get().to(orders::list))
         .route("/sites/{site}/orders/{id}", web::put().to(orders::update))
+        .route("/sites/{site}/drops", web::get().to(drops::list))
+        .service(
+            web::resource("/sites/{site}/drops/{slug}")
+                .route(web::put().to(drops::save))
+                .route(web::delete().to(drops::delete)),
+        )
         .route("/sites/{site}/messages", web::get().to(messages::list))
         .service(
             web::resource("/sites/{site}/messages/{id}")

@@ -40,7 +40,8 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
         .route("/{tenant_id}/collections/{id}", web::get().to(get_collection))
         .route("/{tenant_id}/forms/{id}", web::get().to(get_form))
         .route("/{tenant_id}/prints", web::get().to(list_prints))
-        .route("/{tenant_id}/prints/{slug}", web::get().to(get_print));
+        .route("/{tenant_id}/prints/{slug}", web::get().to(get_print))
+        .route("/{tenant_id}/drops/{slug}", web::get().to(get_drop));
 }
 
 fn parse_tenant(raw: &str) -> Result<TenantId, ApiError> {
@@ -66,7 +67,23 @@ async fn fetch(pool: &PgPool, tenant: &TenantId, doc_type: DocType, key: &str) -
 #[tracing::instrument(name = "Get site", skip(pool))]
 pub async fn get_site(tenant_id: web::Path<String>, pool: web::Data<PgPool>) -> Result<HttpResponse, ApiError> {
     let tenant = parse_tenant(&tenant_id)?;
-    Ok(ok(fetch(&pool, &tenant, DocType::Site, SITE_KEY).await?))
+    let mut site = fetch(&pool, &tenant, DocType::Site, SITE_KEY).await?;
+    // The print drops, newest first, so the website can show a Drops link: [{ slug, title }].
+    let mut drops = list_documents(&pool, &tenant, DocType::Drop).await?;
+    crate::dashboard::drops::newest_first(&mut drops);
+    site["drops"] = Value::Array(drops.iter().map(|d| json!({ "slug": d["slug"], "title": d["title"] })).collect());
+    Ok(ok(site))
+}
+
+/// One print drop with its pieces in order: { slug, title, description?, artworks: [{ slug,
+/// title, image, location? }] } (`location` = { lat, lng } for the map).
+#[tracing::instrument(name = "Get drop", skip(pool))]
+pub async fn get_drop(path: web::Path<(String, String)>, pool: web::Data<PgPool>) -> Result<HttpResponse, ApiError> {
+    let tenant = parse_tenant(&path.0)?;
+    let slug = parse_key(&path.1)?;
+    let drop = fetch(&pool, &tenant, DocType::Drop, slug.as_ref()).await?;
+    let products = list_documents(&pool, &tenant, DocType::Product).await?;
+    Ok(ok(crate::dashboard::drops::public_drop(&drop, &products)))
 }
 
 /// The page, plus any forms/collections its blocks reference under

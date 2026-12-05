@@ -8,6 +8,8 @@ pub enum DocType {
     Form,
     /// A print for sale, linked to one painting.
     Print,
+    /// A print drop: a title and the gallery items in it (the website's Drops page).
+    Drop,
 }
 
 impl DocType {
@@ -20,7 +22,8 @@ impl DocType {
             "collection" => Ok(DocType::Collection),
             "form" => Ok(DocType::Form),
             "print" => Ok(DocType::Print),
-            other => Err(format!("'{other}' is not a document type (site, page, product, collection, form, print)")),
+            "drop" => Ok(DocType::Drop),
+            other => Err(format!("'{other}' is not a document type (site, page, product, collection, form, print, drop)")),
         }
     }
 
@@ -32,6 +35,7 @@ impl DocType {
             DocType::Collection => "collection",
             DocType::Form => "form",
             DocType::Print => "print",
+            DocType::Drop => "drop",
         }
     }
 
@@ -44,6 +48,7 @@ impl DocType {
             DocType::Collection => Some("collections"),
             DocType::Form => Some("forms"),
             DocType::Print => Some("prints"),
+            DocType::Drop => Some("drops"),
         }
     }
 }

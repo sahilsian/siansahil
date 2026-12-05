@@ -43,6 +43,8 @@ interface Draft {
   label: string;
   collections: string[];
   showPrintsButton: boolean;
+  /** "49.2827, -123.1207" as typed or pasted. */
+  location: string;
 }
 
 let nextTabKey = 1;
@@ -66,6 +68,7 @@ function toDraft(artwork: Artwork | null, list: ArtworkList): Draft {
       // New artworks go in the main gallery by default.
       collections: list.collections.filter((c) => c.curated && c.id === "gallery").map((c) => c.id),
       showPrintsButton: true,
+      location: "",
     };
   }
   return {
@@ -84,6 +87,7 @@ function toDraft(artwork: Artwork | null, list: ArtworkList): Draft {
     label: artwork.availability?.label ?? "",
     collections: list.collections.filter((c) => c.curated && c.productSlugs.includes(artwork.slug)).map((c) => c.id),
     showPrintsButton: !artwork.hidePrintsButton,
+    location: artwork.location ? `${artwork.location.lat}, ${artwork.location.lng}` : "",
   };
 }
 
@@ -99,6 +103,7 @@ function toInput(d: Draft): ArtworkInput {
     tabs: d.tabs.map(({ title, body }) => ({ title, body })),
     availability: d.status ? { status: d.status, price: d.price || undefined, label: d.label || undefined } : undefined,
     showPrintsButton: d.showPrintsButton,
+    location: parseLocation(d.location) ?? undefined,
   };
 }
 
@@ -109,6 +114,21 @@ function findSize(texts: string[]): { width: string; height: string } | null {
     if (m && Number(m[1]) > 0 && Number(m[2]) > 0) return { width: m[1], height: m[2] };
   }
   return null;
+}
+
+/**
+ * Coordinates as pasted: "49.2827, -123.1207", "49.2827 -123.1207", or a Google Maps link
+ * (…/@49.2827,-123.1207,15z). Null when empty or not a valid latitude/longitude pair.
+ */
+function parseLocation(raw: string): { lat: number; lng: number } | null {
+  const text = raw.trim();
+  if (!text) return null;
+  const at = text.match(/@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/);
+  const pair = at ?? text.match(/^\(?\s*(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)\s*\)?$/);
+  if (!pair) return null;
+  const lat = Number(pair[1]);
+  const lng = Number(pair[2]);
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
 }
 
 /** Both sides typed → the size; otherwise none. */
@@ -221,6 +241,9 @@ function ArtworkForm({ artwork, list }: { artwork: Artwork | null; list: Artwork
     if (!draft.category.trim()) return failWith("Choose a category.");
     if (Boolean(draft.width.trim()) !== Boolean(draft.height.trim()) || (draft.width.trim() && !parseSize(draft.width, draft.height))) {
       return failWith("Enter both the width and the height of the painting in inches (like 36 and 48), or leave both empty.");
+    }
+    if (draft.location.trim() && !parseLocation(draft.location)) {
+      return failWith("The location should be coordinates like 49.2827, -123.1207 (or leave it empty).");
     }
     if (isNew && !draft.slug) return failWith("Choose a web address.");
     setSaving(true);
@@ -410,6 +433,34 @@ function ArtworkForm({ artwork, list }: { artwork: Artwork | null; list: Artwork
               {(id) => <TextInput id={id} inputMode="decimal" placeholder="48" value={draft.height} onChange={(e) => update({ height: e.target.value })} />}
             </Field>
           </div>}
+          {terms.isArt && (
+            <Field
+              label="Location (optional)"
+              hint="Where it was painted, for the Drops map. Paste coordinates like 49.2827, -123.1207 (in Google Maps, right-click the spot and click the numbers to copy them)."
+            >
+              {(id) => (
+                <div className="space-y-1">
+                  <TextInput id={id} placeholder="49.2827, -123.1207" value={draft.location} onChange={(e) => update({ location: e.target.value })} />
+                  {(() => {
+                    const spot = parseLocation(draft.location);
+                    if (!draft.location.trim()) return null;
+                    return spot ? (
+                      <a
+                        href={`https://www.openstreetmap.org/?mlat=${spot.lat}&mlon=${spot.lng}#map=15/${spot.lat}/${spot.lng}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sm text-stone-600 underline"
+                      >
+                        Check it on a map
+                      </a>
+                    ) : (
+                      <p className="text-sm text-red-700">These aren't coordinates yet. They look like 49.2827, -123.1207.</p>
+                    );
+                  })()}
+                </div>
+              )}
+            </Field>
+          )}
           {terms.isArt && !draft.width.trim() && !draft.height.trim() && foundSize && (
             <div>
               <Button variant="secondary" onClick={() => update({ width: foundSize.width, height: foundSize.height })}>

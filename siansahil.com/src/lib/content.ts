@@ -4,6 +4,7 @@
 
 import { contentGet } from "@/lib/api/client.ts";
 import type {
+    DropDoc,
     ButtonDoc,
     CollectionDoc,
     CollectionSummary,
@@ -36,6 +37,7 @@ export const getCollection = (id: string, search?: string) =>
 
 /** Prints for sale, ordered by painting then price. */
 export const getPrints = () => contentGet<PrintDoc[]>("/prints");
+export const getDrop = (slug: string) => contentGet<DropDoc>(`/drops/${encodeURIComponent(slug)}`);
 export const getPrint = (slug: string) => contentGet<PrintDoc>(`/prints/${encodeURIComponent(slug)}`);
 
 export async function getProduct(slug: string): Promise<Product> {
@@ -80,7 +82,13 @@ function toMenuItem(item: NavItem, index: number, category: string): MenuItemPro
 
 export function toHeaderMenu(site: SiteDoc) {
     const { title, items } = site.nav.header;
-    return { title, mainMenuItems: items.map((item, i) => toMenuItem(item, i, "")) };
+    // A site with print drops gets a Drops link, after Gallery (or at the end).
+    const withDrops: NavItem[] = [...items];
+    if (site.drops?.length && !items.some((item) => item.to === "/drops")) {
+        const gallery = items.findIndex((item) => item.to === "/products");
+        withDrops.splice(gallery >= 0 ? gallery + 1 : withDrops.length, 0, { label: site.labels.drops ?? "Drops", to: "/drops" } as NavItem);
+    }
+    return { title, mainMenuItems: withDrops.map((item, i) => toMenuItem(item, i, "")) };
 }
 
 export function toFooterMenu(site: SiteDoc) {

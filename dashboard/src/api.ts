@@ -121,6 +121,8 @@ export interface Artwork {
   defaultPrint?: string;
   /** The Prints buttons are switched off for this artwork. */
   hidePrintsButton?: boolean;
+  /** Where it was painted (the website's Drops map). */
+  location?: { lat: number; lng: number };
   [key: string]: unknown;
 }
 
@@ -194,6 +196,16 @@ export interface ShippingSettings {
 }
 
 /** A print sale, recorded from Stripe. */
+/** A print drop: shown on the website's Drops page as a map of its paintings. */
+export interface Drop {
+  slug: string;
+  title: string;
+  description?: string;
+  /** Gallery item slugs, in order. */
+  artworks: string[];
+  createdAt?: string;
+}
+
 /** A file sent with a website form (e.g. a reference photo for a commission). */
 export interface MessageFile {
   id: string;
@@ -287,6 +299,8 @@ export interface ArtworkInput {
   size?: { width: number; height: number };
   /** The website's Prints buttons for this artwork (page and gallery card). */
   showPrintsButton?: boolean;
+  /** Where it was painted; absent = none. */
+  location?: { lat: number; lng: number };
 }
 
 export interface CollectionInfo {
@@ -415,6 +429,10 @@ export const api = {
   orders: (siteId: string) => request<{ orders: Order[]; connected: boolean }>("GET", `${site(siteId)}/orders`),
   setShipped: (siteId: string, id: string, shipped: boolean) =>
     request<void>("PUT", `${site(siteId)}/orders/${encodeURIComponent(id)}`, { shipped }),
+  drops: (siteId: string) => request<{ drops: Drop[] }>("GET", `${site(siteId)}/drops`),
+  saveDrop: (siteId: string, slug: string, drop: { title: string; description: string; artworks: string[] }) =>
+    request<{ drop: Drop }>("PUT", `${site(siteId)}/drops/${encodeURIComponent(slug)}`, { drop }),
+  deleteDrop: (siteId: string, slug: string) => request<void>("DELETE", `${site(siteId)}/drops/${encodeURIComponent(slug)}`),
   messages: (siteId: string) => request<{ messages: FormMessage[] }>("GET", `${site(siteId)}/messages`),
   setMessageRead: (siteId: string, id: string, read: boolean) =>
     request<void>("PUT", `${site(siteId)}/messages/${encodeURIComponent(id)}`, { read }),

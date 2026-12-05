@@ -13,7 +13,6 @@ import {forSale} from "@/lib/store";
 import {getRichFontStyles} from "@/components/typography/richFonts.ts";
 import {getButtonType} from "@/components/routerButton/button.ts";
 import {useSite} from "@/contexts/site/siteContext.tsx";
-import MailingList2 from "@/components/mailingList2";
 
 interface ContentProps {
     type?: string;
@@ -124,14 +123,12 @@ function AvailabilityBox({title, availability}: { title: string; availability: A
 
 /**
  * [Prints]   (one button: to this painting's default print, else its first on sale; its page lists every size)
- * (every print coming soon: then the drop signup)
  * This item is also available for original, inquire
  */
 function ForSaleText({title, prints, originalAvailable}: { title: string; prints: PrintLink[]; originalAvailable: boolean }) {
     const { labels } = useSite()
     // The default print chosen in the dashboard (unless sold out); otherwise one that can be bought
     // now, then one coming soon, then any (sold out).
-    const allComingSoon = prints.length > 0 && prints.every((p) => p.comingSoon)
     const target = prints.find((p) => p.isDefault && !p.soldOut)
         ?? prints.find((p) => !p.soldOut && !p.comingSoon) ?? prints.find((p) => !p.soldOut) ?? prints[0]
     return (
@@ -146,10 +143,6 @@ function ForSaleText({title, prints, originalAvailable}: { title: string; prints
                 >
                     {labels.prints ?? "Prints"}
                 </Link>
-            )}
-            {/* Every print still coming soon: a signup for the drop, under the button. */}
-            {allComingSoon && (
-                <MailingList2 title={labels.printsComingSoon ?? "Prints coming soon, join my mailing list to get notified"} />
             )}
             {originalAvailable && (
                 <p>

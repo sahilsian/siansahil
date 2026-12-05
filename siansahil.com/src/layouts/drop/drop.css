@@ -1,0 +1,52 @@
+/* The drop page's map: clip the map's moving layers to the circle (Safari needs the mask). */
+.drop-circle {
+    isolation: isolate;
+    -webkit-mask-image: -webkit-radial-gradient(white, black);
+}
+
+.drop-map {
+    --drop-tile: 80px;
+    font: inherit;
+}
+
+/* Leaflet places the marker at the spot; the paintings sit centred on it. */
+.drop-marker {
+    background: none;
+    border: 0;
+}
+
+.drop-group {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform: translate(-50%, -50%);
+    display: flex;
+    gap: calc(var(--drop-tile) * 0.12);
+    width: max-content;
+}
+
+.drop-tile {
+    display: block;
+    width: var(--drop-tile);
+    height: var(--drop-tile);
+    border-radius: calc(var(--drop-tile) * 0.16);
+    overflow: hidden;
+    background: #ffffff;
+    border: 3px solid #ffffff;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32), 0 2px 6px rgba(0, 0, 0, 0.18);
+    transition: width 0.25s ease, height 0.25s ease, transform 0.2s ease, box-shadow 0.2s ease;
+    cursor: pointer;
+}
+
+.drop-tile:hover,
+.drop-tile:focus-visible {
+    transform: translateY(-3px) scale(1.04);
+    box-shadow: 0 16px 32px rgba(0, 0, 0, 0.38), 0 3px 8px rgba(0, 0, 0, 0.2);
+}
+
+.drop-tile img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}

@@ -9,6 +9,7 @@ import {
   Home,
   Image as ImageIcon,
   Inbox,
+  Map as MapIcon,
   Info,
   LogOut,
   Mail,
@@ -50,6 +51,7 @@ function useNavItems() {
     main.push({ to: "/prints", label: "Prints", icon: ShoppingBag });
     main.push({ to: "/orders", label: "Orders", icon: Package });
   }
+  if ((pages.has("products") || hasProducts) && terms.isArt) main.push({ to: "/drops", label: "Drops", icon: MapIcon });
   if ((pages.has("products") || hasProducts) && terms.isArt) main.push({ to: "/social", label: "Social posts", icon: Share2 });
   if (pages.has("about")) main.push({ to: "/about", label: "About", icon: Info });
   if (pages.has("faq")) main.push({ to: "/faq", label: "FAQ", icon: HelpCircle });

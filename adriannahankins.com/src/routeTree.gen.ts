@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as VancouverPrintClubRouteImport } from './routes/vancouver-print-club'
 import { Route as PrintsRouteImport } from './routes/prints'
 import { Route as OrderCompleteRouteImport } from './routes/order-complete'
+import { Route as DropsRouteImport } from './routes/drops'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as CommissionsRouteImport } from './routes/commissions'
 import { Route as SlugRouteImport } from './routes/$slug'
@@ -20,6 +21,7 @@ import { Route as ProductsIndexRouteImport } from './routes/products/index'
 import { Route as ProductsSlugRouteImport } from './routes/products/$slug'
 import { Route as PrintsSlugRouteImport } from './routes/prints_.$slug'
 import { Route as FormsIdRouteImport } from './routes/forms/$id'
+import { Route as DropsSlugRouteImport } from './routes/drops_.$slug'
 import { Route as ApiTrpcSplatRouteImport } from './routes/api.trpc.$'
 
 const VancouverPrintClubRoute = VancouverPrintClubRouteImport.update({
@@ -35,6 +37,11 @@ const PrintsRoute = PrintsRouteImport.update({
 const OrderCompleteRoute = OrderCompleteRouteImport.update({
   id: '/order-complete',
   path: '/order-complete',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DropsRoute = DropsRouteImport.update({
+  id: '/drops',
+  path: '/drops',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ContactRoute = ContactRouteImport.update({
@@ -77,6 +84,11 @@ const FormsIdRoute = FormsIdRouteImport.update({
   path: '/forms/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DropsSlugRoute = DropsSlugRouteImport.update({
+  id: '/drops_/$slug',
+  path: '/drops/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTrpcSplatRoute = ApiTrpcSplatRouteImport.update({
   id: '/api/trpc/$',
   path: '/api/trpc/$',
@@ -88,9 +100,11 @@ export interface FileRoutesByFullPath {
   '/$slug': typeof SlugRoute
   '/commissions': typeof CommissionsRoute
   '/contact': typeof ContactRoute
+  '/drops': typeof DropsRoute
   '/order-complete': typeof OrderCompleteRoute
   '/prints': typeof PrintsRoute
   '/vancouver-print-club': typeof VancouverPrintClubRoute
+  '/drops/$slug': typeof DropsSlugRoute
   '/forms/$id': typeof FormsIdRoute
   '/prints/$slug': typeof PrintsSlugRoute
   '/products/$slug': typeof ProductsSlugRoute
@@ -102,9 +116,11 @@ export interface FileRoutesByTo {
   '/$slug': typeof SlugRoute
   '/commissions': typeof CommissionsRoute
   '/contact': typeof ContactRoute
+  '/drops': typeof DropsRoute
   '/order-complete': typeof OrderCompleteRoute
   '/prints': typeof PrintsRoute
   '/vancouver-print-club': typeof VancouverPrintClubRoute
+  '/drops/$slug': typeof DropsSlugRoute
   '/forms/$id': typeof FormsIdRoute
   '/prints/$slug': typeof PrintsSlugRoute
   '/products/$slug': typeof ProductsSlugRoute
@@ -117,9 +133,11 @@ export interface FileRoutesById {
   '/$slug': typeof SlugRoute
   '/commissions': typeof CommissionsRoute
   '/contact': typeof ContactRoute
+  '/drops': typeof DropsRoute
   '/order-complete': typeof OrderCompleteRoute
   '/prints': typeof PrintsRoute
   '/vancouver-print-club': typeof VancouverPrintClubRoute
+  '/drops_/$slug': typeof DropsSlugRoute
   '/forms/$id': typeof FormsIdRoute
   '/prints_/$slug': typeof PrintsSlugRoute
   '/products/$slug': typeof ProductsSlugRoute
@@ -133,9 +151,11 @@ export interface FileRouteTypes {
     | '/$slug'
     | '/commissions'
     | '/contact'
+    | '/drops'
     | '/order-complete'
     | '/prints'
     | '/vancouver-print-club'
+    | '/drops/$slug'
     | '/forms/$id'
     | '/prints/$slug'
     | '/products/$slug'
@@ -147,9 +167,11 @@ export interface FileRouteTypes {
     | '/$slug'
     | '/commissions'
     | '/contact'
+    | '/drops'
     | '/order-complete'
     | '/prints'
     | '/vancouver-print-club'
+    | '/drops/$slug'
     | '/forms/$id'
     | '/prints/$slug'
     | '/products/$slug'
@@ -161,9 +183,11 @@ export interface FileRouteTypes {
     | '/$slug'
     | '/commissions'
     | '/contact'
+    | '/drops'
     | '/order-complete'
     | '/prints'
     | '/vancouver-print-club'
+    | '/drops_/$slug'
     | '/forms/$id'
     | '/prints_/$slug'
     | '/products/$slug'
@@ -176,9 +200,11 @@ export interface RootRouteChildren {
   SlugRoute: typeof SlugRoute
   CommissionsRoute: typeof CommissionsRoute
   ContactRoute: typeof ContactRoute
+  DropsRoute: typeof DropsRoute
   OrderCompleteRoute: typeof OrderCompleteRoute
   PrintsRoute: typeof PrintsRoute
   VancouverPrintClubRoute: typeof VancouverPrintClubRoute
+  DropsSlugRoute: typeof DropsSlugRoute
   FormsIdRoute: typeof FormsIdRoute
   PrintsSlugRoute: typeof PrintsSlugRoute
   ProductsSlugRoute: typeof ProductsSlugRoute
@@ -207,6 +233,13 @@ declare module '@tanstack/react-router' {
       path: '/order-complete'
       fullPath: '/order-complete'
       preLoaderRoute: typeof OrderCompleteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/drops': {
+      id: '/drops'
+      path: '/drops'
+      fullPath: '/drops'
+      preLoaderRoute: typeof DropsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/contact': {
@@ -265,6 +298,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FormsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/drops_/$slug': {
+      id: '/drops_/$slug'
+      path: '/drops/$slug'
+      fullPath: '/drops/$slug'
+      preLoaderRoute: typeof DropsSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/trpc/$': {
       id: '/api/trpc/$'
       path: '/api/trpc/$'
@@ -280,9 +320,11 @@ const rootRouteChildren: RootRouteChildren = {
   SlugRoute: SlugRoute,
   CommissionsRoute: CommissionsRoute,
   ContactRoute: ContactRoute,
+  DropsRoute: DropsRoute,
   OrderCompleteRoute: OrderCompleteRoute,
   PrintsRoute: PrintsRoute,
   VancouverPrintClubRoute: VancouverPrintClubRoute,
+  DropsSlugRoute: DropsSlugRoute,
   FormsIdRoute: FormsIdRoute,
   PrintsSlugRoute: PrintsSlugRoute,
   ProductsSlugRoute: ProductsSlugRoute,

@@ -64,7 +64,9 @@ export interface SiteLabels {
     notifyPlaceholder?: string;
     notifySubmit?: string;
     notifySuccess?: string;
-    /** Artwork page, when every print of it is coming soon: the title over the signup. */
+    /** The menu link to the print drops page (default "Drops"). */
+    drops?: string;
+    /** Print page, under Coming soon: the title over the signup. */
     printsComingSoon?: string;
     /** Gallery card button for paintings with prints on sale. */
     printsAvailable?: string;
@@ -123,6 +125,8 @@ export interface SiteDoc {
     $type: "site";
     name: string;
     url: string;
+    /** Print drops, newest first (added by the server); any at all adds a Drops link to the menu. */
+    drops?: { slug: string; title: string }[];
     locale: string;
     currency: string;
     contact: { email: string };
@@ -321,6 +325,19 @@ export interface ProductDoc {
     defaultPrint?: string;
     /** The Prints buttons are switched off for this artwork in the dashboard. */
     hidePrintsButton?: boolean;
+}
+
+/** A print drop: its paintings in order, each with a map location when set. */
+export interface DropDoc {
+    slug: string;
+    title: string;
+    description?: string | null;
+    artworks: {
+        slug: string;
+        title: string;
+        image: { url: string; width: number; height: number; alternativeText?: string | null } | null;
+        location?: { lat: number; lng: number };
+    }[];
 }
 
 /** A print as linked from its painting's page. */

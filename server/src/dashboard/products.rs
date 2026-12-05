@@ -32,6 +32,16 @@ pub struct ProductInput {
     /// The website's Prints buttons (artwork page, gallery card). Absent = leave as is.
     #[serde(default)]
     pub show_prints_button: Option<bool>,
+    /// Where it was painted, for the Drops map (absent = none).
+    #[serde(default)]
+    pub location: Option<LocationInput>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocationInput {
+    pub lat: f64,
+    pub lng: f64,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -141,6 +151,19 @@ pub fn build_product(
         }
     }
 
+    match &input.location {
+        None => {
+            doc.remove("location");
+        }
+        Some(l) => {
+            if !l.lat.is_finite() || !l.lng.is_finite() || !(-90.0..=90.0).contains(&l.lat) || !(-180.0..=180.0).contains(&l.lng) {
+                return Err("The location must be a latitude between -90 and 90 and a longitude between -180 and 180.".into());
+            }
+            let round = |v: f64| (v * 1_000_000.0).round() / 1_000_000.0;
+            doc.insert("location".into(), json!({ "lat": round(l.lat), "lng": round(l.lng) }));
+        }
+    }
+
     // Stored as `hidePrintsButton` so every artwork shows the button unless switched off.
     match input.show_prints_button {
         Some(true) => {
@@ -239,6 +262,11 @@ mod tests {
         assert_eq!(doc["images"][0]["name"], "abc.jpg");
         assert_eq!(doc["availability"], json!({ "status": "sold" }));
         assert!(doc.get("hidePrintsButton").is_none(), "shown by default");
+        let mut placed = input();
+        placed.location = Some(LocationInput { lat: 49.2620361234, lng: -123.1003 });
+        assert_eq!(build_product("girl", &placed, None, BASE).unwrap()["location"], json!({ "lat": 49.262036, "lng": -123.1003 }));
+        placed.location = Some(LocationInput { lat: 91.0, lng: 0.0 });
+        assert!(build_product("girl", &placed, None, BASE).is_err());
         let mut hide = input();
         hide.show_prints_button = Some(false);
         let hidden = build_product("girl", &hide, Some(&doc), BASE).unwrap();
