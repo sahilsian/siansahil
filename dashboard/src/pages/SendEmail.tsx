@@ -119,6 +119,9 @@ export function SendEmail() {
   };
 
   const ready = campaign.subject.trim() !== "" && campaign.body.trim() !== "";
+  // Where the test will actually go: the box, else your account's email.
+  const testGoesTo = testTo.trim() || preview.data?.testRecipient || "";
+  const placeholderAddress = /@example.(com|org|net)$/i.test(testGoesTo);
 
   return (
     <div>
@@ -171,23 +174,36 @@ export function SendEmail() {
           </Card>
 
           {errorText && <Alert>{errorText}</Alert>}
-          <Field label="Send a test to" hint="Only this address gets it. Leave empty to use your own.">
+          <Field label="Send a test to" hint="Only this address gets it.">
             {(id) => (
               <div className="flex flex-wrap gap-2">
                 <TextInput
                   id={id}
                   type="email"
                   className="min-w-0 flex-1"
-                  placeholder={preview.data?.testRecipient ?? "you@gmail.com"}
+                  placeholder="name@gmail.com"
                   value={testTo}
                   onChange={(e) => setTestTo(e.target.value)}
                 />
-                <Button variant="secondary" busy={testing} disabled={!ready} onClick={sendTest}>
+                <Button variant="secondary" busy={testing} disabled={!ready || !testGoesTo} onClick={sendTest}>
                   Send test
                 </Button>
               </div>
             )}
           </Field>
+          {testGoesTo ? (
+            <p className="-mt-2 text-sm text-stone-600">
+              The test goes to <span className="font-medium text-stone-900">{testGoesTo}</span>
+              {!testTo.trim() && " (your account's email, since the box is empty)"}.
+            </p>
+          ) : (
+            <p className="-mt-2 text-sm text-stone-600">Type the address to send the test to.</p>
+          )}
+          {placeholderAddress && (
+            <Alert>
+              {testGoesTo} is a placeholder address that can't receive email. Type a real address in the box above.
+            </Alert>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button busy={sending} disabled={!ready || recipients === 0} onClick={() => setConfirming(true)}>
               <Send size={16} /> Send to {recipients} {recipients === 1 ? "person" : "people"}

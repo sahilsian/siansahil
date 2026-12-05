@@ -394,6 +394,39 @@ fn body_text(markdown: &str, site_url: &str) -> String {
         .join("\n\n")
 }
 
+/// The grey line inboxes show after the subject: the preview text if one is set, else the
+/// start of the message (as plain text on one line, about 140 characters).
+fn inbox_preview(campaign: &Campaign) -> String {
+    let set = campaign.preheader.trim();
+    if !set.is_empty() {
+        return set.to_string();
+    }
+    // Words only: link text without its address, no pictures.
+    let words = |text: &str| -> String {
+        inline_tokens(text)
+            .into_iter()
+            .map(|token| match token {
+                Inline::Text(t) | Inline::Bold(t) | Inline::Italic(t) | Inline::Link(t, _) => t,
+            })
+            .collect()
+    };
+    let mut parts = vec![words(campaign.heading.trim())];
+    for block in blocks(&campaign.body) {
+        match block {
+            Block::Heading(_, text) | Block::Paragraph(text) => parts.push(words(&text)),
+            Block::List(_, items) => parts.extend(items.iter().map(|i| words(i))),
+            Block::Image(..) => {}
+        }
+    }
+    let flat = parts.join(" ").split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= 140 {
+        return flat;
+    }
+    let cut: String = flat.chars().take(140).collect();
+    let cut = cut.rsplit_once(' ').map(|(head, _)| head).unwrap_or(&cut);
+    format!("{}…", cut.trim_end_matches([',', '.', ';', ':']))
+}
+
 // ------------------------------------------------------------------ template
 
 /// The whole email, for one recipient (their own unsubscribe link).
@@ -435,8 +468,8 @@ pub fn render(campaign: &Campaign, look: &SiteLook, unsubscribe_url: &str) -> Re
         outer = look.outer,
         card = look.card,
         text = look.text,
-        preheader = esc(campaign.preheader.trim()),
-        // Keeps inboxes from filling the preview with the start of the email.
+        preheader = esc(&inbox_preview(campaign)),
+        // After the preview: keeps inboxes from running on into the email's header text.
         spacer = "&#8199;&#65279;&#847; ".repeat(40),
         site_link = esc(&site_link),
         name = esc(&look.name),
@@ -541,6 +574,22 @@ You're receiving this because you joined the {name} mailing list{at}.<br>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_inbox_preview_is_the_start_of_the_message_when_none_is_set() {
+        let mut c = Campaign { subject: "Drop".into(), preheader: String::new(), heading: String::new(), body: String::new(), image: None, button: None };
+        c.body = "![Mount Pleasant](https://x.com/a.jpg)
+
+Hello **friends**, my [prints](/prints) are
+
+almost here.".into();
+        assert_eq!(inbox_preview(&c), "Hello friends, my prints are almost here.");
+        c.body = "word ".repeat(60);
+        let long = inbox_preview(&c);
+        assert!(long.ends_with("word…") && long.chars().count() <= 141, "{long}");
+        c.preheader = " Only 15 copies ".into();
+        assert_eq!(inbox_preview(&c), "Only 15 copies");
+    }
     use serde_json::json;
 
     fn look() -> SiteLook {
