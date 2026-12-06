@@ -66,6 +66,10 @@ export interface SiteLabels {
     notifySuccess?: string;
     /** The menu link to the print drops page (default "Drops"). */
     drops?: string;
+    /** Artwork page: the Prints button on a painting in a drop (default "{year} Drop", e.g. "2026 Drop"). */
+    artworkDropButton?: string;
+    /** Home page hero: the white button to the newest drop (default: the drop's year, e.g. "2026"). */
+    heroDropButton?: string;
     /** Print page, under Coming soon: the title over the signup. */
     printsComingSoon?: string;
     /** Gallery card button for paintings with prints on sale. */
@@ -325,6 +329,8 @@ export interface ProductDoc {
     defaultPrint?: string;
     /** The Prints buttons are switched off for this artwork in the dashboard. */
     hidePrintsButton?: boolean;
+    /** The newest print drop it's in (from the server), e.g. { slug: "2026", title: "2026 Plein Air…" }. */
+    drop?: { slug: string; title: string };
 }
 
 /** A print drop: its paintings in order, each with a map location when set. */

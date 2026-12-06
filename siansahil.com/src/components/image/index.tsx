@@ -1,3 +1,4 @@
+import { sizedImageUrl } from "@/lib/api/client.ts";
 export interface StrapiImage {
     url: string;
     width: number;
@@ -12,6 +13,11 @@ interface ImageProps {
     className?: string;
     objectFit?: "cover" | "contain" | "fill" | "none" | "scale-down";
     objectPosition?: "top" | "right" | "bottom" | "left" | `${number}% ${number}%`;
+    /**
+     * Load a smaller copy about this wide (artwork and print photos only; see
+     * sizedImageUrl). Falls back to the original if the copy can't be loaded.
+     */
+    width?: number;
 }
 
 const toImageProps = (img: StrapiImage) => {
@@ -27,15 +33,23 @@ const Image = ({
                    image,
                    objectFit = "cover",
                    objectPosition = "top",
-                   className = "IMG"
+                   className = "IMG",
+                   width
                }: ImageProps) => {
 
     const props = toImageProps(image);
+    const src = width ? sizedImageUrl(image.url, width) : image.url;
     return (
         <img
             className={className}
             style={{ objectFit, objectPosition }}
             {...props}
+            src={src}
+            decoding="async"
+            onError={(e) => {
+                // The small copy failed: show the original instead (once).
+                if (e.currentTarget.src !== new URL(image.url, window.location.href).href) e.currentTarget.src = image.url;
+            }}
         />
     );
 };

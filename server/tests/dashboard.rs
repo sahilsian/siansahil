@@ -1542,10 +1542,56 @@ async fn print_drops_list_gallery_items_for_the_website_map() {
     assert_eq!(drop["title"], "2026");
     assert_eq!(drop["artworks"][0]["slug"], "old");
     assert_eq!(drop["artworks"][0]["title"], "Old");
+    let painting: Value = get(format!("{}/api/v1/content/acme/products/old", app.address)).await.json().await.unwrap();
+    assert_eq!(painting["drop"], json!({ "slug": "2026", "title": "2026" }), "its page knows the drop it's in");
     let other: Value = get(format!("{}/api/v1/content/other/site", app.address)).await.json().await.unwrap();
     assert_eq!(other["drops"], json!([]));
 
     let (status, _) = artist.delete("/sites/acme/drops/2026").await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(get(format!("{}/api/v1/content/acme/drops/2026", app.address)).await.status(), StatusCode::NOT_FOUND);
+}
+
+#[actix_web::test]
+async fn photos_get_smaller_copies_made_once_and_kept() {
+    let app = spawn_app().await;
+    seed_sites(&app).await;
+    // A big scan, served from elsewhere (like the website's own /mount_pleasant.jpg).
+    let scan = {
+        let img = image::RgbImage::from_fn(2400, 3200, |x, y| image::Rgb([(x % 256) as u8, (y % 256) as u8, 90]));
+        let mut out = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::Cursor::new(&mut out), 90).encode_image(&img).unwrap();
+        out
+    };
+    Mock::given(method("GET"))
+        .and(path("/scan.jpg"))
+        .respond_with(ResponseTemplate::new(200).insert_header("content-type", "image/jpeg").set_body_bytes(scan))
+        .expect(1)
+        .mount(&app.stripe_server)
+        .await;
+    let src = format!("{}/scan.jpg", app.stripe_server.uri());
+    sqlx::query("UPDATE documents SET data = jsonb_set(data, '{images}', $1) WHERE tenant_id = 'acme' AND doc_type = 'product' AND key = 'old'")
+        .bind(json!([{ "url": src, "width": 2400, "height": 3200 }]))
+        .execute(&app.db_pool)
+        .await
+        .unwrap();
+
+    let sized = |tenant: &'static str, src: String, w: u32| {
+        let encoded: String = src.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+        let url = format!("{}/api/v1/media/{tenant}/sized?src={encoded}&w={w}", app.address);
+        async move { reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap().get(url).send().await.unwrap() }
+    };
+    let first = sized("acme", src.clone(), 300).await;
+    assert_eq!(first.status(), StatusCode::OK);
+    assert_eq!(first.headers()["content-type"], "image/jpeg");
+    let small = image::load_from_memory(&first.bytes().await.unwrap()).unwrap();
+    assert_eq!((small.width(), small.height()), (400, 533), "rounded up to 400 wide, same shape");
+    // Kept: the second time doesn't fetch the scan again (the mock expects one fetch).
+    assert_eq!(sized("acme", src.clone(), 400).await.status(), StatusCode::OK);
+    let (kept,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM media_variants").fetch_one(&app.db_pool).await.unwrap();
+    assert_eq!(kept, 1);
+
+    // Only the site's own artwork and print photos.
+    assert_eq!(sized("acme", "https://example.com/other.jpg".into(), 400).await.status(), StatusCode::NOT_FOUND);
+    assert_eq!(sized("other", src.clone(), 400).await.status(), StatusCode::NOT_FOUND);
 }

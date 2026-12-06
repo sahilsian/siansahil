@@ -20,4 +20,6 @@ export interface Product {
     store?: ArtworkStore;
     /** Prints of this painting that are for sale. */
     prints?: PrintLink[];
+    /** The newest print drop it's in. */
+    drop?: { slug: string; title: string };
 }

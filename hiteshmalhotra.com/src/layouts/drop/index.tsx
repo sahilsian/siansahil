@@ -10,20 +10,20 @@ const DropMap = lazy(() => import("./map.tsx"));
 /**
  * A print drop: a giant black-ringed circle holding a map of where each painting was made
  * (a rounded square per painting, linking to it), with the drop's title, e.g. "2026",
- * large beside it on desktop and under it on phones.
+ * beside it on desktop and under it on phones. Its own page, and the home page's second
+ * screen.
  */
-const DropLayout = ({drop}: { drop: DropDoc }) => {
+export const DropSection = ({drop, fullScreen = false}: { drop: DropDoc; fullScreen?: boolean }) => {
     const [browser, setBrowser] = useState(false);
     useEffect(() => setBrowser(true), []);
     const placed = drop.artworks.filter((a): a is typeof a & { location: { lat: number; lng: number } } => !!a.location);
     const unplaced = drop.artworks.filter((a) => !a.location);
 
     return (
-        <PageLayout>
-            <section className="flex min-h-[calc(100svh-7rem)] flex-col items-center justify-center gap-8 pb-10 md:flex-row md:gap-14">
+            <section className={`flex ${fullScreen ? "min-h-svh py-12" : "min-h-[calc(100svh-7rem)]"} flex-col items-center justify-center gap-8 pb-10 md:flex-row md:gap-14`}>
                 <div className="flex flex-col items-center gap-3">
                     <div
-                        className="drop-circle relative aspect-square w-[min(92vw,80svh)] overflow-hidden rounded-full border-[20px] border-black bg-[#f2f0eb] md:w-[min(80svh,66vw)]"
+                        className="drop-circle relative aspect-square w-[min(92vw,80svh)] overflow-hidden rounded-full border-[15px] md:border-[20px] border-black bg-[#f2f0eb] md:w-[min(80svh,66vw)]"
                         role="region"
                         aria-label={`Map of the paintings in ${drop.title}`}
                     >
@@ -37,22 +37,11 @@ const DropLayout = ({drop}: { drop: DropDoc }) => {
                             </Suspense>
                         ) : null}
                     </div>
-                    {placed.length > 0 && (
-                        <p className="font-serif text-[0.7rem] text-[var(--color-muted)]">
-                            ©{" "}
-                            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="underline">
-                                OpenStreetMap
-                            </a>{" "}
-                            contributors ©{" "}
-                            <a href="https://carto.com/attributions" target="_blank" rel="noopener noreferrer" className="underline">
-                                CARTO
-                            </a>
-                        </p>
-                    )}
+                    {/* The map's credit line is in the footer (see layouts/drop/credit.tsx). */}
                 </div>
 
-                <div className="flex max-w-[22rem] flex-col items-center gap-4 text-center md:items-start md:text-left">
-                    <h1 className="font-serif text-[clamp(4.5rem,11vw,11rem)] font-bold leading-[0.85] tracking-tight text-black">{drop.title}</h1>
+                <div className="flex max-w-[30rem] flex-col items-center gap-4 text-center md:items-start md:text-left">
+                    <h1 className="font-serif text-[36px] md:text-[64px] font-bold leading-[1.05] tracking-tight text-black">{drop.title}</h1>
                     {drop.description && <p className="whitespace-pre-line font-serif text-[1.05rem] md:text-[1.2rem]">{drop.description}</p>}
                     {unplaced.length > 0 && (
                         <ul className="font-serif text-[1rem]">
@@ -67,8 +56,14 @@ const DropLayout = ({drop}: { drop: DropDoc }) => {
                     )}
                 </div>
             </section>
-        </PageLayout>
     );
 };
+
+/** /drops: the drop on its own page. */
+const DropLayout = ({drop}: { drop: DropDoc }) => (
+    <PageLayout plain>
+        <DropSection drop={drop} />
+    </PageLayout>
+);
 
 export default DropLayout;

@@ -61,7 +61,7 @@ mod mailing_list;
 mod media;
 mod messages;
 mod orders;
-mod photos;
+pub(crate) mod photos;
 mod prints;
 pub(crate) mod store;
 mod superadmin;

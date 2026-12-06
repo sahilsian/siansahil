@@ -9,6 +9,8 @@ name = "server"
 
 
 [dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+jpeg-decoder = "0.3"
 base64 = "0.22"
 actix-web = "4"
 actix-cors = "0.7.2"

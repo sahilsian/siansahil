@@ -21,7 +21,7 @@ use crate::routes::error::ApiError;
 /// Largest photo passed through (original scans can be big).
 const MAX_PHOTO_BYTES: usize = 80 * 1024 * 1024;
 
-fn http() -> &'static reqwest::Client {
+pub(crate) fn http() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
         reqwest::Client::builder()
@@ -33,7 +33,7 @@ fn http() -> &'static reqwest::Client {
 }
 
 /// Where a stored image address points: as is when absolute, else on the site's address.
-fn absolute(url: &str, site_url: &str) -> Option<String> {
+pub(crate) fn absolute(url: &str, site_url: &str) -> Option<String> {
     let url = url.trim();
     if url.starts_with("https://") || url.starts_with("http://") {
         return Some(url.to_string());

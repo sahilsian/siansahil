@@ -140,9 +140,12 @@ pub fn run(
                                 .route("/{tenant_id}/webhook", web::post().to(stripe_webhook::receive)),
                         )
                         .service(
-                            // Public images uploaded from the dashboard.
+                            // Public images uploaded from the dashboard, and smaller copies of photos.
                             web::scope("/media")
                                 .wrap(Cors::default().allow_any_origin().allowed_methods(["GET"]).max_age(86_400))
+                                // Smaller copies of artwork/print photos (before {file}, which would match "sized").
+                                .app_data(query_config())
+                                .route("/{tenant_id}/sized", web::get().to(media::sized))
                                 .route("/{tenant_id}/{file}", web::get().to(media::get)),
                         )
                         .service(

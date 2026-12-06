@@ -135,3 +135,18 @@ export async function sendFormMessage(submission: unknown): Promise<void> {
         throw new Error(body.message ?? `The form couldn't be sent (${response.status})`);
     }
 }
+
+/**
+ * A smaller copy of one of the site's artwork or print photos, made and kept by the content
+ * server (400, 1000 or 2000 px wide). Full-size scans can be many megabytes; this is what
+ * cards, thumbnails and page images load. Other images are returned unchanged.
+ */
+export function sizedImageUrl(url: string, width: number): string {
+    if (!url || url.startsWith("data:") || url.startsWith("blob:")) return url;
+    try {
+        const { baseUrl, tenantId } = config();
+        return `${baseUrl}/api/v1/media/${encodeURIComponent(tenantId)}/sized?src=${encodeURIComponent(url)}&w=${width}`;
+    } catch {
+        return url;
+    }
+}

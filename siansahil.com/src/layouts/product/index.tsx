@@ -19,11 +19,12 @@ interface ProductLayoutProps {
     store?: ArtworkStore;
     prints?: PrintLink[];
     availability?: Availability;
+    drop?: { slug: string; title: string };
 }
 
-const ProductLayout = ({ title, slug, description, image, images, tabs, dateCreated, material, backgroundColor="transparent", store, prints, availability}:ProductLayoutProps) => {
+const ProductLayout = ({ title, slug, description, image, images, tabs, dateCreated, material, backgroundColor="transparent", store, prints, availability, drop}:ProductLayoutProps) => {
     const { theme } = useSite()
-    const content = <Content slug={slug} dateCreated={dateCreated} material={material} title={title} description={description} image={image} images={images} tabs={tabs} store={store} prints={prints} availability={availability}></Content>
+    const content = <Content slug={slug} dateCreated={dateCreated} material={material} title={title} description={description} image={image} images={images} tabs={tabs} store={store} prints={prints} availability={availability} drop={drop}></Content>
 
     // "stacked": one centred 1240px column (picture over text), the margin line moving with it.
     if (theme.productLayout === "stacked") {

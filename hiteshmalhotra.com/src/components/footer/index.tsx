@@ -3,6 +3,7 @@ import Screen from "@/components/screen"
 import Typography from "@/components/typography";
 import Mailing from "@/components/mailing";
 import type {FormProps} from "@/hooks/useFormControl.ts";
+import MapCredit from "@/layouts/drop/credit.tsx";
 interface FooterProps {
     backgroundColor?: string,
     menuItems?: MenuItemProps[],
@@ -64,6 +65,8 @@ const Footer = ( {backgroundColor, menuItems, title, description, mailingForm}:F
                         })}
                     </div>
                 </footer>
+                {/* The Drops map's credit line (Drops pages only). */}
+                <MapCredit />
             </div>
         </Screen>
 

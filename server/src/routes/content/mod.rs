@@ -149,6 +149,13 @@ pub async fn get_product(path: web::Path<(String, String)>, pool: web::Data<PgPo
         })
         .collect();
     product["prints"] = Value::Array(prints);
+    // The newest print drop this painting is in, if any: { slug, title } (its page names
+    // the Prints button after it, e.g. "2026 Drop").
+    let mut drops = list_documents(&pool, &tenant, DocType::Drop).await?;
+    crate::dashboard::drops::newest_first(&mut drops);
+    if let Some(drop) = drops.iter().find(|d| d["artworks"].as_array().is_some_and(|a| a.iter().any(|s| s == slug.as_ref()))) {
+        product["drop"] = json!({ "slug": drop["slug"], "title": drop["title"] });
+    }
     Ok(ok(product))
 }
 

@@ -5,6 +5,7 @@ pub mod email_client;
 pub mod form_submissions;
 pub mod mailing_campaign;
 pub mod mailing_list;
+pub mod media_sizes;
 pub mod migration_runner;
 pub mod routes;
 pub mod startup;

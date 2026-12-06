@@ -24,7 +24,7 @@ const PrintList = ({prints}: {prints: PrintDoc[]}) => {
                 return (
                     <Link key={print.slug} to={"/prints/$slug"} params={{slug: print.slug}} className={"group flex flex-col gap-3"}>
                         <div className={"aspect-square overflow-hidden bg-black/5"}>
-                            {image && <Image image={image} className={"h-full w-full object-cover transition-opacity group-hover:opacity-90"} />}
+                            {image && <Image image={image} width={1000} className={"h-full w-full object-cover transition-opacity group-hover:opacity-90"} />}
                         </div>
                         <div>
                             <Typography underline level={"4"} value={printListName(print)} />

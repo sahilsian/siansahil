@@ -150,6 +150,7 @@ export function toProduct(doc: ProductDoc): Product {
         availability: doc.availability,
         store: doc.store,
         // No Prints button when it's switched off in the dashboard (the prints stay on /prints).
+        drop: doc.drop,
         prints: doc.hidePrintsButton ? [] : (doc.prints ?? []).map((print) => ({ ...print, isDefault: print.slug === doc.defaultPrint })),
     };
 }

@@ -29,18 +29,23 @@ interface ContentProps {
     prints?: PrintLink[];
     /** Set on works sold off-platform: status and an optional display price. */
     availability?: Availability;
+    /** The newest print drop it's in: the Prints button is named after it. */
+    drop?: { slug: string; title: string };
 }
+
+/** A year in a title, e.g. 2026. */
+const YEAR = /\b(19|20)\d{2}\b/
 
 // Colours from the site theme (colors.link / colors.linkHover).
 const LINK_CLASS ="underline text-[var(--color-link)] hover:text-[var(--color-link-hover)]"
 
-export const Content = ({title, description, image, images = [], tabs, store, prints = [], availability}:ContentProps) => {
+export const Content = ({title, description, image, images = [], tabs, store, prints = [], availability, drop}:ContentProps) => {
     const ctx = useAppState()
     const { labels, currency, theme } = useSite()
     const stacked = theme.productLayout === "stacked"
     const originalAvailable = forSale(store, currency).originalAvailable
     const forSaleText = (prints.length > 0 || originalAvailable)
-        ? <ForSaleText title={title} prints={prints} originalAvailable={originalAvailable} />
+        ? <ForSaleText title={title} prints={prints} originalAvailable={originalAvailable} drop={drop} />
         : undefined
 
     return (
@@ -125,8 +130,11 @@ function AvailabilityBox({title, availability}: { title: string; availability: A
  * [Prints]   (one button: to this painting's default print, else its first on sale; its page lists every size)
  * This item is also available for original, inquire
  */
-function ForSaleText({title, prints, originalAvailable}: { title: string; prints: PrintLink[]; originalAvailable: boolean }) {
+function ForSaleText({title, prints, originalAvailable, drop}: { title: string; prints: PrintLink[]; originalAvailable: boolean; drop?: { slug: string; title: string } }) {
     const { labels } = useSite()
+    // In a drop: "2026 Drop" (its year), else the drop's title; otherwise "Prints".
+    const year = drop?.title.match(YEAR)?.[0]
+    const buttonLabel = drop ? (labels.artworkDropButton ?? (year ? `${year} Drop` : drop.title)) : (labels.prints ?? "Prints")
     // The default print chosen in the dashboard (unless sold out); otherwise one that can be bought
     // now, then one coming soon, then any (sold out).
     const target = prints.find((p) => p.isDefault && !p.soldOut)
@@ -138,10 +146,10 @@ function ForSaleText({title, prints, originalAvailable}: { title: string; prints
                 <Link
                     to={"/prints/$slug"}
                     params={{ slug: target.slug }}
-                    aria-label={`${title}: ${labels.prints ?? "Prints"}`}
+                    aria-label={`${title}: ${buttonLabel}`}
                     className={"inline-flex h-12 items-center justify-center rounded-md border-2 border-[color:var(--color-text)] bg-[color:var(--color-surface)] px-6 font-serif text-[1rem] font-semibold text-[color:var(--color-text)] transition-colors hover:bg-[color:var(--color-text)] hover:text-[color:var(--color-surface)]"}
                 >
-                    {labels.prints ?? "Prints"}
+                    {buttonLabel}
                 </Link>
             )}
             {originalAvailable && (

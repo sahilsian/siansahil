@@ -41,7 +41,7 @@ const PrintGallery = ({images}: {images: StrapiImage[]}) => {
                 className="block h-full w-full cursor-zoom-in"
                 aria-label={labels.enlargeImage}
             >
-                <Image image={current} className="h-full w-full" objectFit="cover" objectPosition="50% 50%" />
+                <Image image={current} width={2000} className="h-full w-full" objectFit="cover" objectPosition="50% 50%" />
             </button>
 
             {/* Always shown; greyed out when there's only one photo to show. */}

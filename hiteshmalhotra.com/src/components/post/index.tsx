@@ -47,7 +47,7 @@ const Post =
                 ${clickable ? "cursor-pointer" : ""}
             `}
         >
-            <Image image={image} className={'w-full flex-1 min-h-0 object-cover object-top'} />
+            <Image image={image} width={1000} className={'w-full flex-1 min-h-0 object-cover object-top'} />
             {/* Same height on every card (button or not), so the images line up across a row. */}
             <div className={"flex min-h-[2.25rem] items-start justify-between gap-3"}>
                 <div className={"min-w-0"}>

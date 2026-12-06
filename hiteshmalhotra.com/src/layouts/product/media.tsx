@@ -33,8 +33,8 @@ export const Media = ({images, large = false}:MediaProps) => {
                 aria-label={labels.enlargeImage}
             >
                 {large
-                    ? <Image className={"block w-full h-auto max-h-[85svh]"} objectFit={"cover"} objectPosition={"50% 50%"} image={current}></Image>
-                    : <Image className={"min-w-[20rem] w-full"} image={current}></Image>}
+                    ? <Image width={2000} className={"block w-full h-auto max-h-[85svh]"} objectFit={"cover"} objectPosition={"50% 50%"} image={current}></Image>
+                    : <Image width={2000} className={"min-w-[20rem] w-full"} image={current}></Image>}
             </button>
 
             {images.length > 1 && (
@@ -48,7 +48,7 @@ export const Media = ({images, large = false}:MediaProps) => {
                             aria-current={index === selected}
                             className={`w-12 h-12 cursor-pointer ${index === selected ? "outline-2 outline-[var(--color-border)] outline-offset-2" : "opacity-70 hover:opacity-100"}`}
                         >
-                            <Image className={"w-full h-full"} image={image}></Image>
+                            <Image width={400} className={"w-full h-full"} image={image}></Image>
                         </button>
                     ))}
                 </div>

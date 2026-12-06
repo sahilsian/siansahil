@@ -3,6 +3,7 @@ import Button, {ButtonData} from "@/components/routerButton";
 import Image, {StrapiImage} from "@/components/image";
 import {useAppState} from "@/hooks/useAppState.ts";
 import Spinner from "@/components/spinner";
+import {useSite} from "@/contexts/site/siteContext.tsx";
 
 interface ContentProps {
     title: string;
@@ -44,14 +45,28 @@ export const Content = ({title="Test", description="Test", profile, primary, sec
                     </div>
                 )}
                 <Typography value={description} level={"p"}></Typography>
-                <div className={"ControlGroup flex gap-4 mt-4"}>
+                <div className={"ControlGroup flex flex-wrap gap-4 mt-4"}>
                     <Button button={primary} ></Button>
                     {secondary && <Button button={secondary}></Button>}
+                    <DropButton />
                 </div>
 
             </div>
         </div>
     )
+}
+
+/**
+ * A white button to the newest print drop, when the site has one. Labelled with the
+ * drop's year (e.g. "2026" from "2026 Plein Air Painting Drop"), else its title; the
+ * site label `heroDropButton` overrides it.
+ */
+const DropButton = () => {
+    const {drops, labels} = useSite()
+    const newest = drops?.[0]
+    if (!newest) return null
+    const label = labels.heroDropButton ?? newest.title.match(/\b(19|20)\d{2}\b/)?.[0] ?? newest.title
+    return <Button button={{id: 3, variant: "white", label, target: "internal", route: "/drops"}} />
 }
 
 const Title = ({title, processing}: { title: string; processing: boolean }) => (
