@@ -82,6 +82,67 @@ async fn load(
     Ok(row.map(|(d,)| d))
 }
 
+/// What the dashboard would send to save `doc` as it is (to re-save it with a change).
+fn input_from_doc(doc: &Value) -> Option<PrintInput> {
+    let images: Vec<Value> = doc["images"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|i| {
+            let mut out = json!({ "url": i["url"], "width": i["width"], "height": i["height"] });
+            for key in ["alternativeText", "name"] {
+                if i[key].is_string() {
+                    out[key] = i[key].clone();
+                }
+            }
+            out
+        })
+        .collect();
+    let mut input = json!({
+        "painting": doc["painting"], "title": doc["title"],
+        "size": { "width": doc["size"]["width"], "height": doc["size"]["height"] },
+        "priceCents": doc["priceCents"], "description": doc["description"].as_str().unwrap_or_default(),
+        "images": images, "forSale": doc["forSale"].as_bool().unwrap_or(false),
+        "comingSoon": doc["comingSoon"].as_bool().unwrap_or(false),
+        "dropDescription": doc["dropDescription"].as_str().unwrap_or_default(),
+    });
+    if doc["editionSize"].is_number() {
+        input["editionSize"] = doc["editionSize"].clone();
+    }
+    serde_json::from_value(input).ok()
+}
+
+/// Put on sale every coming-soon print whose release time has passed, on every site: the
+/// same as switching Coming soon off and saving in the dashboard (Stripe included).
+/// Returns how many were released.
+pub async fn release_due_prints(pool: &PgPool, stripe: &Stripe, config: &DashboardConfig) -> Result<usize, ApiError> {
+    let due: Vec<(String, String, Value)> = sqlx::query_as(
+        "SELECT tenant_id, key, data FROM documents
+         WHERE doc_type = 'print' AND data->>'comingSoon' = 'true'
+           AND data ? 'releaseAt' AND (data->>'releaseAt')::timestamptz <= now()",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut released = 0;
+    for (tenant, key, doc) in due {
+        let (Ok(tenant), Ok(slug)) = (TenantId::parse(&tenant), DocumentKey::parse(&key)) else { continue };
+        let Some(mut input) = input_from_doc(&doc) else {
+            tracing::error!(site = tenant.as_ref(), print = %key, "Couldn't read a print to release it");
+            continue;
+        };
+        input.coming_soon = false;
+        input.release_at = None;
+        match save(pool, stripe, config, &tenant, &slug, &input, false).await {
+            Ok(_) => {
+                released += 1;
+                tracing::info!(site = tenant.as_ref(), print = %key, "Released a print: it's on sale now");
+            }
+            Err(e) => tracing::error!(site = tenant.as_ref(), print = %key, error = %e, "Couldn't release a print; will try again"),
+        }
+    }
+    Ok(released)
+}
+
 /// Validate, sync with Stripe, save. Returns the saved print and an optional note for the editor.
 async fn save(
     pool: &PgPool,

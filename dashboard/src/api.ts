@@ -182,6 +182,8 @@ export interface Print {
   comingSoon?: boolean;
   /** Under Purchase / Coming soon, e.g. "Only available from June 1 to June 14." */
   dropDescription?: string;
+  /** When a coming-soon print goes on sale by itself (UTC, e.g. "2026-12-08T17:00:00Z"). */
+  releaseAt?: string;
   /** Every copy of the limited edition has sold. */
   soldOut?: boolean;
   stripe?: { active?: boolean; paymentLinkUrl?: string | null };
@@ -268,6 +270,8 @@ export interface PrintInput {
   forSale: boolean;
   comingSoon: boolean;
   dropDescription: string;
+  /** UTC; only kept while comingSoon is on. */
+  releaseAt?: string;
 }
 
 export interface PrintList {

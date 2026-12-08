@@ -62,7 +62,7 @@ mod media;
 mod messages;
 mod orders;
 pub(crate) mod photos;
-mod prints;
+pub mod prints;
 pub(crate) mod store;
 mod superadmin;
 

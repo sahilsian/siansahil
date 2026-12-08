@@ -1595,3 +1595,40 @@ async fn photos_get_smaller_copies_made_once_and_kept() {
     assert_eq!(sized("acme", "https://example.com/other.jpg".into(), 400).await.status(), StatusCode::NOT_FOUND);
     assert_eq!(sized("other", src.clone(), 400).await.status(), StatusCode::NOT_FOUND);
 }
+
+#[actix_web::test]
+async fn a_coming_soon_print_goes_on_sale_at_its_release_time() {
+    let app = spawn_app().await;
+    seed_shop(&app).await;
+    mount_fake_stripe(&app).await;
+    let boss = superadmin(&app).await;
+    let artist = editor(&app, &boss).await;
+    let print = |release: &str| json!({ "painting": "old", "title": "Archival", "size": { "width": 24, "height": 36 },
+        "editionSize": 15, "priceCents": 18000, "comingSoon": true, "releaseAt": release });
+    let (status, body) = artist.post("/sites/acme/prints", json!({ "slug": "old-later", "print": print("2999-01-01T00:00:00Z") })).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["print"]["releaseAt"], "2999-01-01T00:00:00Z");
+    let (status, body) = artist.post("/sites/acme/prints", json!({ "slug": "old-now", "print": print("2026-12-08T09:00:00-08:00") })).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["print"]["releaseAt"], "2026-12-08T17:00:00Z", "Pacific time stored as UTC");
+
+    // Due: an hour past its release. Not due: far in the future.
+    sqlx::query("UPDATE documents SET data = jsonb_set(data, '{releaseAt}', to_jsonb((now() - interval '1 hour')::text)) WHERE key = 'old-now'")
+        .execute(&app.db_pool)
+        .await
+        .unwrap();
+    let released = server::routes::dashboard::prints::release_due_prints(&app.db_pool, &app.stripe, &app.dashboard).await.unwrap();
+    assert_eq!(released, 1);
+
+    let get_print = |slug: &'static str| {
+        let url = format!("{}/api/v1/content/acme/prints/{slug}", app.address);
+        async move { reqwest::get(url).await.unwrap().json::<Value>().await.unwrap() }
+    };
+    let now_on_sale = get_print("old-now").await;
+    assert_eq!(now_on_sale["comingSoon"], false);
+    assert_eq!(now_on_sale["purchasable"], true, "its Stripe checkout was switched on");
+    assert!(now_on_sale.get("releaseAt").is_none(), "the release time is used up");
+    assert_eq!(get_print("old-later").await["comingSoon"], true);
+    // Nothing more to do on the next check.
+    assert_eq!(server::routes::dashboard::prints::release_due_prints(&app.db_pool, &app.stripe, &app.dashboard).await.unwrap(), 0);
+}

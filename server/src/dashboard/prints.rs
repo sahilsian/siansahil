@@ -49,6 +49,10 @@ pub struct PrintInput {
     /// Shown under Purchase / Coming soon, e.g. "Only available from June 1 to June 14."
     #[serde(default)]
     pub drop_description: String,
+    /// When a coming-soon print goes on sale by itself (an RFC 3339 time, e.g.
+    /// "2026-12-08T17:00:00Z"); only kept while `coming_soon` is on.
+    #[serde(default)]
+    pub release_at: Option<String>,
 }
 
 /// A print whose drop hasn't happened yet.
@@ -167,6 +171,19 @@ pub fn build_print(slug: &str, input: &PrintInput, existing: Option<&Value>, med
         doc.remove("description");
     } else {
         doc.insert("description".into(), json!(description));
+    }
+
+    // A release time only means something for a print that's coming soon.
+    match input.release_at.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(at) if input.coming_soon => {
+            let at = chrono::DateTime::parse_from_rfc3339(at)
+                .map_err(|_| "The release date isn't a valid date and time.".to_string())?
+                .with_timezone(&chrono::Utc);
+            doc.insert("releaseAt".into(), json!(at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)));
+        }
+        _ => {
+            doc.remove("releaseAt");
+        }
     }
 
     let drop_description = text("Print drop description", &input.drop_description, 0, 2_000)?;
@@ -506,6 +523,15 @@ mod tests {
         assert_eq!(doc["editionSize"], 15);
         assert_eq!(doc["forSale"], true);
         assert!(doc.get("dropDescription").is_none(), "none given");
+        let mut timed = input();
+        timed.coming_soon = true;
+        timed.release_at = Some("2026-12-08T09:00:00-08:00".into());
+        assert_eq!(build_print("mp-archival", &timed, None, BASE).unwrap()["releaseAt"], "2026-12-08T17:00:00Z", "stored in UTC");
+        timed.coming_soon = false;
+        assert!(build_print("mp-archival", &timed, None, BASE).unwrap().get("releaseAt").is_none(), "only while coming soon");
+        timed.coming_soon = true;
+        timed.release_at = Some("next tuesday".into());
+        assert!(build_print("mp-archival", &timed, None, BASE).is_err());
         let mut with_drop = input();
         with_drop.drop_description = " Only available June 1 to 14. ".into();
         let doc = build_print("mp-archival", &with_drop, Some(&doc), BASE).unwrap();

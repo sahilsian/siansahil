@@ -55,6 +55,21 @@ pub fn run(
     let media_store = web::Data::new(media_store);
     let stripe = web::Data::new(stripe);
 
+    // Coming-soon prints with a release time go on sale by themselves: checked every minute.
+    {
+        let (pool, stripe, config) = (db_pool.clone(), stripe.clone(), dashboard_config.clone());
+        actix_web::rt::spawn(async move {
+            let mut tick = actix_web::rt::time::interval(std::time::Duration::from_secs(60));
+            tick.tick().await; // the first tick is immediate: give migrations a minute first
+            loop {
+                tick.tick().await;
+                if let Err(e) = dashboard::prints::release_due_prints(&pool, &stripe, &config).await {
+                    tracing::warn!(error = %e, "Couldn't check for prints to release");
+                }
+            }
+        });
+    }
+
     let server = HttpServer::new(move || {
         let mut app = App::new()
             .wrap(TracingLogger::default())

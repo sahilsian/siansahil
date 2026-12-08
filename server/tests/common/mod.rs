@@ -45,6 +45,10 @@ pub struct TestApp {
     pub r2_server: MockServer,
     /// Stands in for Stripe. The `acme` site has a Stripe key; other sites do not.
     pub stripe_server: MockServer,
+    /// The same Stripe and dashboard settings the app runs with, for calling background
+    /// jobs directly (e.g. releasing prints) instead of waiting for their timer.
+    pub stripe: Stripe,
+    pub dashboard: DashboardConfig,
     /// This test's database, dropped when the test ends (see `Drop`).
     db_settings: DatabaseSettings,
 }
@@ -156,7 +160,9 @@ async fn spawn(migrations: MigrationStatus, use_r2: bool) -> TestApp {
     .expect("Failed to bind to address");
     let _ = tokio::spawn(server);
 
-    TestApp { address, db_pool, admin_key, email_server, r2_server, stripe_server, db_settings: config.database.clone() }
+    let stripe = Stripe::new(&config.stripe);
+    let dashboard = DashboardConfig::new(config.dashboard.clone(), &address);
+    TestApp { address, db_pool, admin_key, email_server, r2_server, stripe_server, stripe, dashboard, db_settings: config.database.clone() }
 }
 
 pub async fn configure_database(config: &DatabaseSettings) -> PgPool {

@@ -11,6 +11,7 @@ import { ImageLibraryButton } from "../components/ImageLibrary";
 import { useToast } from "../components/Toast";
 import { Alert, Button, Card, ConfirmDialog, Field, PageHeader, Select, Spinner, TextArea, TextInput, errorMessage } from "../components/ui";
 import { TextEditor } from "./TextEditor";
+import { formatPacific, pacificToUtc, utcToPacificInput } from "../lib/pacific";
 
 /** "24 x 36" (drops trailing .0). */
 function sizeLabel(size: { width: number; height: number }): string {
@@ -33,7 +34,12 @@ function usePrintsAndArtworks() {
 function StatusBadge({ print }: { print: Print }) {
   if (!print.forSale) return <span className="rounded-full bg-stone-200 px-2 py-0.5 text-xs font-medium text-stone-700">Hidden</span>;
   if (print.soldOut) return <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Sold out</span>;
-  if (print.comingSoon) return <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">Coming soon</span>;
+  if (print.comingSoon)
+    return (
+      <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">
+        {print.releaseAt ? `Releases ${formatPacific(print.releaseAt)}` : "Coming soon"}
+      </span>
+    );
   return <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">For sale</span>;
 }
 
@@ -335,6 +341,8 @@ interface Draft {
   forSale: boolean;
   comingSoon: boolean;
   dropDescription: string;
+  /** "2026-12-08T09:00" in Pacific time, as the date-time box shows it; empty = none. */
+  releaseAt: string;
 }
 
 const TITLE_IDEAS = ["Archival Limited Edition", "Open Edition", "Giclée Print", "Canvas Print", "Signed Print"];
@@ -356,6 +364,7 @@ function toDraft(print: Print | null, painting: string, artworks: Artwork[]): Dr
       // New prints start as part of an upcoming drop.
       comingSoon: true,
       dropDescription: "",
+      releaseAt: "",
     };
   }
   return {
@@ -371,6 +380,7 @@ function toDraft(print: Print | null, painting: string, artworks: Artwork[]): Dr
     forSale: print.forSale,
     comingSoon: print.comingSoon ?? false,
     dropDescription: print.dropDescription ?? "",
+    releaseAt: print.releaseAt ? utcToPacificInput(print.releaseAt) : "",
   };
 }
 
@@ -486,6 +496,7 @@ function PrintForm({
   const toInput = (): PrintInput | string => {
     if (!draft.painting) return "Choose which painting this print is of.";
     if (!draft.title.trim()) return "Give the print a name, like “Archival Limited Edition”.";
+    if (draft.comingSoon && draft.releaseAt && !pacificToUtc(draft.releaseAt)) return "Choose a complete release date and time, or clear it.";
     const width = Number(draft.width);
     const height = Number(draft.height);
     if (!(width > 0 && height > 0)) return "Enter the print's width and height in inches.";
@@ -496,7 +507,7 @@ function PrintForm({
       editionSize = Number(draft.edition);
       if (!Number.isInteger(editionSize) || editionSize < 1) return "The number of copies must be a whole number, or leave it empty for an open edition.";
     }
-    return { painting: draft.painting, title: draft.title.trim(), size: { width, height }, editionSize, priceCents, description: draft.description, images: draft.images, forSale: draft.forSale, comingSoon: draft.comingSoon, dropDescription: draft.dropDescription.trim() };
+    return { painting: draft.painting, title: draft.title.trim(), size: { width, height }, editionSize, priceCents, description: draft.description, images: draft.images, forSale: draft.forSale, comingSoon: draft.comingSoon, dropDescription: draft.dropDescription.trim(), releaseAt: draft.comingSoon && draft.releaseAt ? (pacificToUtc(draft.releaseAt) ?? undefined) : undefined };
   };
 
   const save = async () => {
@@ -651,9 +662,37 @@ function PrintForm({
             <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-stone-900" checked={draft.comingSoon} onChange={(e) => update({ comingSoon: e.target.checked })} />
             <span className="text-sm text-stone-800">
               Coming soon
-              <span className="block text-stone-500">Shown on the website as "Coming soon" and can't be bought yet. Switch off and save to launch the drop.</span>
+              <span className="block text-stone-500">Shown on the website as "Coming soon" and can't be bought yet. Switch off and save to launch the drop, or set a release date.</span>
             </span>
           </label>
+          <Field
+            label="Release date (Pacific time)"
+            hint={
+              draft.comingSoon
+                ? draft.releaseAt && pacificToUtc(draft.releaseAt)
+                  ? `Goes on sale by itself on ${formatPacific(pacificToUtc(draft.releaseAt)!)}: Coming soon switches off, within a minute of that time. Save to set it.`
+                  : "Optional. When this time comes, Coming soon switches off by itself and the print goes on sale."
+                : "Only for a print that's Coming soon: tick Coming soon above to set one."
+            }
+          >
+            {(id) => (
+              <div className="flex flex-wrap items-center gap-2">
+                <TextInput
+                  id={id}
+                  type="datetime-local"
+                  className="w-auto"
+                  disabled={!draft.comingSoon}
+                  value={draft.comingSoon ? draft.releaseAt : ""}
+                  onChange={(e) => update({ releaseAt: e.target.value })}
+                />
+                {draft.comingSoon && draft.releaseAt && (
+                  <Button variant="ghost" onClick={() => update({ releaseAt: "" })}>
+                    Clear
+                  </Button>
+                )}
+              </div>
+            )}
+          </Field>
           <Field label="Print drop description" hint="Shown under the Purchase or Coming soon button, e.g. “This print is only available from June 1 to June 14.” Leave empty to show nothing.">
             {(id) => (
               <TextArea
