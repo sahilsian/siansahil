@@ -64,11 +64,11 @@ export interface SiteLabels {
     notifyPlaceholder?: string;
     notifySubmit?: string;
     notifySuccess?: string;
-    /** The menu link to the print drops page (default "Drops"). */
+    /** The menu link to the print drops page (default "Print Drops"). */
     drops?: string;
     /** Artwork page: the Prints button on a painting in a drop (default "{year} Drop", e.g. "2026 Drop"). */
     artworkDropButton?: string;
-    /** Home page hero: the white button to the newest drop (default: the drop's year, e.g. "2026"). */
+    /** Home page hero: the white button to the newest drop (default "Prints"). */
     heroDropButton?: string;
     /** Print page, under Coming soon: the title over the signup. */
     printsComingSoon?: string;

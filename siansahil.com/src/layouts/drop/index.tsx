@@ -1,6 +1,7 @@
 import {lazy, Suspense, useEffect, useState} from "react";
 import {Link} from "@tanstack/react-router";
 import PageLayout from "@/layouts/page";
+import Image from "@/components/image";
 import type {DropDoc} from "@/lib/api/types.ts";
 import "./drop.css";
 
@@ -17,7 +18,6 @@ export const DropSection = ({drop, fullScreen = false}: { drop: DropDoc; fullScr
     const [browser, setBrowser] = useState(false);
     useEffect(() => setBrowser(true), []);
     const placed = drop.artworks.filter((a): a is typeof a & { location: { lat: number; lng: number } } => !!a.location);
-    const unplaced = drop.artworks.filter((a) => !a.location);
 
     return (
             <section className={`flex ${fullScreen ? "min-h-svh py-12" : "min-h-[calc(100svh-7rem)]"} flex-col items-center justify-center gap-8 pb-10 md:flex-row md:gap-14`}>
@@ -43,12 +43,27 @@ export const DropSection = ({drop, fullScreen = false}: { drop: DropDoc; fullScr
                 <div className="flex max-w-[30rem] flex-col items-center gap-4 text-center md:items-start md:text-left">
                     <h1 className="font-serif text-[36px] md:text-[64px] font-bold leading-[1.05] tracking-tight text-black">{drop.title}</h1>
                     {drop.description && <p className="whitespace-pre-line font-serif text-[1.05rem] md:text-[1.2rem]">{drop.description}</p>}
-                    {unplaced.length > 0 && (
-                        <ul className="font-serif text-[1rem]">
-                            {unplaced.map((a) => (
+                    {/* Every painting in the drop, small: each opens its page. */}
+                    {drop.artworks.length > 0 && (
+                        <ul className="mt-2 flex flex-wrap justify-center gap-3 md:justify-start" aria-label={`Paintings in ${drop.title}`}>
+                            {drop.artworks.map((a) => (
                                 <li key={a.slug}>
-                                    <Link to="/products/$slug" params={{slug: a.slug}} className="underline">
-                                        {a.title}
+                                    <Link
+                                        to="/products/$slug"
+                                        params={{slug: a.slug}}
+                                        title={a.title}
+                                        aria-label={a.title}
+                                        className="drop-thumb block size-14 overflow-hidden rounded-xl border-[3px] border-white bg-[#e8e4dc] md:size-16"
+                                    >
+                                        {a.image && (
+                                            <Image
+                                                image={{...a.image, name: a.title}}
+                                                width={400}
+                                                className="h-full w-full"
+                                                objectFit="cover"
+                                                objectPosition="50% 50%"
+                                            />
+                                        )}
                                     </Link>
                                 </li>
                             ))}

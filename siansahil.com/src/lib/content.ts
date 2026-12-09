@@ -86,7 +86,7 @@ export function toHeaderMenu(site: SiteDoc) {
     const withDrops: NavItem[] = [...items];
     if (site.drops?.length && !items.some((item) => item.to === "/drops")) {
         const gallery = items.findIndex((item) => item.to === "/products");
-        withDrops.splice(gallery >= 0 ? gallery + 1 : withDrops.length, 0, { label: site.labels.drops ?? "Drops", to: "/drops" } as NavItem);
+        withDrops.splice(gallery >= 0 ? gallery + 1 : withDrops.length, 0, { label: site.labels.drops ?? "Print Drops", to: "/drops" } as NavItem);
     }
     return { title, mainMenuItems: withDrops.map((item, i) => toMenuItem(item, i, "")) };
 }

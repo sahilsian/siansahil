@@ -57,15 +57,14 @@ export const Content = ({title="Test", description="Test", profile, primary, sec
 }
 
 /**
- * A white button to the newest print drop, when the site has one. Labelled with the
- * drop's year (e.g. "2026" from "2026 Plein Air Painting Drop"), else its title; the
- * site label `heroDropButton` overrides it.
+ * A white "Prints" button to the newest print drop, when the site has one; the site
+ * label `heroDropButton` renames it.
  */
 const DropButton = () => {
     const {drops, labels} = useSite()
     const newest = drops?.[0]
     if (!newest) return null
-    const label = labels.heroDropButton ?? newest.title.match(/\b(19|20)\d{2}\b/)?.[0] ?? newest.title
+    const label = labels.heroDropButton ?? "Prints"
     return <Button button={{id: 3, variant: "white", label, target: "internal", route: "/drops"}} />
 }
 

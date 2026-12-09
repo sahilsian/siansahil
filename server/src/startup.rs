@@ -70,6 +70,24 @@ pub fn run(
         });
     }
 
+    // Smaller copies of every artwork and print photo, made ahead of time so visitors
+    // never wait for one: shortly after starting, then every 30 minutes for new uploads.
+    {
+        let pool = db_pool.clone();
+        actix_web::rt::spawn(async move {
+            actix_web::rt::time::sleep(std::time::Duration::from_secs(30)).await;
+            let mut tick = actix_web::rt::time::interval(std::time::Duration::from_secs(30 * 60));
+            loop {
+                tick.tick().await;
+                match media::prepare_copies(&pool).await {
+                    Ok(0) => {}
+                    Ok(made) => tracing::info!(made, "Prepared smaller photo copies"),
+                    Err(e) => tracing::warn!(error = %e, "Couldn't prepare photo copies"),
+                }
+            }
+        });
+    }
+
     let server = HttpServer::new(move || {
         let mut app = App::new()
             .wrap(TracingLogger::default())

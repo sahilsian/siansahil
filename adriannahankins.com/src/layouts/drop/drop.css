@@ -36,8 +36,10 @@
     height: var(--drop-tile);
     border-radius: calc(var(--drop-tile) * 0.16);
     overflow: hidden;
-    /* The painting is the background, "cover": cropped to fill the square, centred. */
-    background-color: #ffffff;
+    /* The painting is the background (set once loaded), "cover": cropped to fill the
+       square, centred. Until then, a soft placeholder that gently pulses. */
+    background-color: #e8e4dc;
+    animation: drop-tile-wait 1.4s ease-in-out infinite;
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
@@ -47,8 +49,32 @@
     cursor: pointer;
 }
 
+.drop-tile.is-loaded {
+    animation: none;
+}
+
+@keyframes drop-tile-wait {
+    50% { background-color: #f3f0ea; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .drop-tile { animation: none; }
+}
+
 .drop-tile:hover,
 .drop-tile:focus-visible {
     transform: translateY(-3px) scale(1.04);
     box-shadow: 0 16px 32px rgba(0, 0, 0, 0.38), 0 3px 8px rgba(0, 0, 0, 0.2);
+}
+
+/* The row of the drop's paintings beside (or under) the map. */
+.drop-thumb {
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.25), 0 1px 4px rgba(0, 0, 0, 0.15);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.drop-thumb:hover,
+.drop-thumb:focus-visible {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.32), 0 2px 6px rgba(0, 0, 0, 0.18);
 }

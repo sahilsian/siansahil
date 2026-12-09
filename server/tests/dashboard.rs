@@ -1632,3 +1632,34 @@ async fn a_coming_soon_print_goes_on_sale_at_its_release_time() {
     // Nothing more to do on the next check.
     assert_eq!(server::routes::dashboard::prints::release_due_prints(&app.db_pool, &app.stripe, &app.dashboard).await.unwrap(), 0);
 }
+
+#[actix_web::test]
+async fn photo_copies_are_prepared_ahead_of_time() {
+    let app = spawn_app().await;
+    seed_sites(&app).await;
+    let scan = {
+        let img = image::RgbImage::from_fn(2400, 1800, |x, y| image::Rgb([(x % 256) as u8, (y % 256) as u8, 90]));
+        let mut out = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::Cursor::new(&mut out), 90).encode_image(&img).unwrap();
+        out
+    };
+    Mock::given(method("GET"))
+        .and(path("/wide.jpg"))
+        .respond_with(ResponseTemplate::new(200).insert_header("content-type", "image/jpeg").set_body_bytes(scan))
+        .expect(1)
+        .mount(&app.stripe_server)
+        .await;
+    let src = format!("{}/wide.jpg", app.stripe_server.uri());
+    sqlx::query("UPDATE documents SET data = jsonb_set(data, '{images}', $1) WHERE tenant_id = 'acme' AND doc_type = 'product' AND key = 'old'")
+        .bind(json!([{ "url": src, "width": 2400, "height": 1800 }]))
+        .execute(&app.db_pool)
+        .await
+        .unwrap();
+
+    // One fetch of the original makes every size (2400 wide: 400, 1000 and 2000).
+    assert_eq!(server::routes::media::prepare_copies(&app.db_pool).await.unwrap(), 3);
+    let widths: Vec<(i32,)> = sqlx::query_as("SELECT width FROM media_variants ORDER BY width").fetch_all(&app.db_pool).await.unwrap();
+    assert_eq!(widths, [(400,), (1000,), (2000,)]);
+    // Nothing left to do next time (and no second fetch).
+    assert_eq!(server::routes::media::prepare_copies(&app.db_pool).await.unwrap(), 0);
+}
