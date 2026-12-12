@@ -5,8 +5,8 @@ import { api, type Order } from "../api";
 import { useSite } from "../session";
 import { formatMoney } from "../lib/money";
 import { useToast } from "../components/Toast";
-import { Alert, Button, Card, Field, PageHeader, Select, Spinner, TextInput, errorMessage } from "../components/ui";
-import { DEFAULT_PACKAGE, chitChatsCsv, downloadCsv, orderNumber, shippable, type PackageDefaults } from "../lib/chitchats";
+import { Alert, Button, Card, PageHeader, Spinner, errorMessage } from "../components/ui";
+import { chitChatsCsv, downloadCsv, orderNumber, shippable } from "../lib/chitchats";
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -77,70 +77,25 @@ function OrderCard({ order, onToggle, busy }: { order: Order; onToggle: (shipped
   );
 }
 
-const PACKAGE_KEY = "chitChatsPackage";
-
-function loadPackage(): PackageDefaults {
-  try {
-    return { ...DEFAULT_PACKAGE, ...JSON.parse(localStorage.getItem(PACKAGE_KEY) ?? "{}") };
-  } catch {
-    return DEFAULT_PACKAGE;
-  }
-}
-
 /** Download every unshipped order as a Chit Chats import file. */
 function ChitChatsExport({ orders }: { orders: Order[] }) {
   const toast = useToast();
-  const [pkg, setPkg] = useState<PackageDefaults>(loadPackage);
   const { included, skipped } = shippable(orders);
-  const set = (patch: Partial<PackageDefaults>) => {
-    const next = { ...pkg, ...patch };
-    setPkg(next);
-    localStorage.setItem(PACKAGE_KEY, JSON.stringify(next));
-  };
   const exportFile = () => {
     const date = new Date().toLocaleDateString("en-CA");
-    downloadCsv(`chitchats-unshipped-${date}.csv`, chitChatsCsv(included, pkg));
+    downloadCsv(`chitchats-unshipped-${date}.csv`, chitChatsCsv(included));
     toast.success(`Exported ${included.length} order${included.length === 1 ? "" : "s"}${skipped ? ` (${skipped} pickup or without an address left out)` : ""}.`);
   };
-  const number = (key: "sizeX" | "sizeY" | "sizeZ" | "weight", label: string) => (
-    <Field label={label}>
-      {(id) => <TextInput id={id} inputMode="decimal" value={pkg[key]} onChange={(e) => set({ [key]: e.target.value })} />}
-    </Field>
-  );
   return (
     <Card
       title="Export for Chit Chats"
       description={
         <>
-          A CSV of every unshipped order, ready to import at chitchats.com (Import → CSV). Package size and weight below go on every
-          shipment; leave them blank to fill them in on Chit Chats. Pick postage there after importing.
+          A CSV of every unshipped order's shipping address, ready to import at chitchats.com (Import → CSV). Packaging and postage are
+          set in Chit Chats.
         </>
       }
     >
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {number("sizeX", "Length")}
-        {number("sizeY", "Width")}
-        {number("sizeZ", "Height")}
-        <Field label="Size unit">
-          {(id) => (
-            <Select id={id} value={pkg.sizeUnit} onChange={(e) => set({ sizeUnit: e.target.value as PackageDefaults["sizeUnit"] })}>
-              <option value="in">in</option>
-              <option value="cm">cm</option>
-            </Select>
-          )}
-        </Field>
-        {number("weight", "Weight")}
-        <Field label="Weight unit">
-          {(id) => (
-            <Select id={id} value={pkg.weightUnit} onChange={(e) => set({ weightUnit: e.target.value as PackageDefaults["weightUnit"] })}>
-              <option value="lb">lb</option>
-              <option value="oz">oz</option>
-              <option value="kg">kg</option>
-              <option value="g">g</option>
-            </Select>
-          )}
-        </Field>
-      </div>
       <div className="flex flex-wrap items-center gap-3">
         <Button onClick={exportFile} disabled={included.length === 0}>
           <Download size={16} /> Export {included.length} unshipped order{included.length === 1 ? "" : "s"}

@@ -3,7 +3,8 @@ import type { Order } from "../api";
 /**
  * Orders as a Chit Chats import file: the columns of Chit Chats' "Advanced" CSV
  * template, in its order (support.chitchats.com → "How to use the Chit Chats CSV to
- * import shipments"). One line per order. Upload at chitchats.com → Import → CSV.
+ * import shipments"). One line per order: who it goes to, and what's in it
+ * (for customs). Packaging, size, weight and postage are left for Chit Chats. Upload at chitchats.com → Import → CSV.
  */
 const COLUMNS = [
   "order_id", "order_store", "name", "address_1", "address_2", "city", "province_code", "postal_code",
@@ -20,18 +21,6 @@ const COLUMNS = [
 ] as const;
 
 type Column = (typeof COLUMNS)[number];
-
-/** The parcel every order goes out in (change per shipment in Chit Chats if one differs). */
-export interface PackageDefaults {
-  sizeX: string;
-  sizeY: string;
-  sizeZ: string;
-  sizeUnit: "in" | "cm";
-  weight: string;
-  weightUnit: "lb" | "oz" | "kg" | "g";
-}
-
-export const DEFAULT_PACKAGE: PackageDefaults = { sizeX: "", sizeY: "", sizeZ: "", sizeUnit: "in", weight: "", weightUnit: "lb" };
 
 /** Printed pictures (HS 4911.91), made in Canada. */
 const HS_CODE = "491191";
@@ -52,7 +41,7 @@ export const orderNumber = (order: Order) => order.id.replace(/-/g, "").slice(0,
 
 const cell = (value: string) => (/[",\r\n]/.test(value) || value !== value.trim() ? `"${value.replace(/"/g, '""')}"` : value);
 
-export function chitChatsCsv(orders: Order[], pkg: PackageDefaults): string {
+export function chitChatsCsv(orders: Order[]): string {
   const lines = [COLUMNS.join(",")];
   for (const order of orders) {
     const a = order.shippingAddress ?? {};
@@ -76,13 +65,6 @@ export function chitChatsCsv(orders: Order[], pkg: PackageDefaults): string {
       value_currency: order.currency.toLowerCase(),
       item_hs_code: HS_CODE,
       item_country_of_origin: ORIGIN,
-      package_type: "parcel",
-      size_x: pkg.sizeX.trim(),
-      size_y: pkg.sizeY.trim(),
-      size_z: pkg.sizeZ.trim(),
-      size_unit: pkg.sizeUnit,
-      weight: pkg.weight.trim(),
-      weight_unit: pkg.weightUnit,
     };
     lines.push(COLUMNS.map((c) => cell((row[c] ?? "").replace(/\s+/g, " ").trim())).join(","));
   }
