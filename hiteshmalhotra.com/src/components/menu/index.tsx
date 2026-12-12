@@ -49,7 +49,7 @@ const Menu = ({title, menuItems, backgroundColor="#ffffff"}:MenuProps) => {
                 backgroundColor: ruled ? "var(--color-surface)" : scrolled ? backgroundColor : "transparent",
                 color: "var(--color-nav)",
             }}
-            className={`fixed z-40 top-0 left-0 w-full flex items-center justify-between gap-10 px-6 lg:px-22 py-2 transition-colors duration-300 ${ruled ? "border-b border-gray-300 shadow-[0_2px_10px_rgba(0,0,0,0.12)]" : ""}`}>
+            className={`fixed z-[1100] top-0 left-0 w-full flex items-center justify-between gap-10 px-6 lg:px-22 py-2 transition-colors duration-300 ${ruled ? "border-b border-gray-300 shadow-[0_2px_10px_rgba(0,0,0,0.12)]" : ""}`}>
             <nav className={'flex gap-10 w-full'}>
                 <Link to={"/"}>
                     <Typography level={"3"} value={title}></Typography>

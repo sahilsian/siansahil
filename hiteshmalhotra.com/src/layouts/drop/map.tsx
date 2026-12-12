@@ -72,36 +72,64 @@ export default function DropMap({pieces}: { pieces: Piece[] }) {
                 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, className: "drop-tiles"}).addTo(map);
             }
 
-            // Each painting's picture, loaded once: its small copy, else the original if the
-            // copy can't be had. Squares show a soft placeholder until theirs is ready.
-            const photos = new Map<string, Promise<string>>();
+            // Each painting's picture: its small copy, else the original if the copy can't be
+            // had. Squares show a soft placeholder until theirs is ready. A watcher checks every
+            // half second for squares still without a picture, (re)loads what's missing and
+            // paints it, until every square shows its painting.
+            const sources = new Map<string, { sized: string; original: string }>();
             for (const p of list) {
-                if (!p.image) continue;
-                const sized = sizedImageUrl(p.image.url, 400);
-                const original = p.image.url;
-                photos.set(p.slug, new Promise((resolve) => {
-                    const img = new Image();
-                    img.onload = () => resolve(sized);
-                    img.onerror = () => {
-                        const fallback = new Image();
-                        fallback.onload = () => resolve(original);
-                        fallback.onerror = () => resolve("");
-                        fallback.src = original;
-                    };
-                    img.src = sized;
-                }));
+                if (p.image) sources.set(p.slug, {sized: sizedImageUrl(p.image.url, 400), original: p.image.url});
             }
-            /** Put the pictures into a marker's squares (its HTML exists once it's on the map). */
-            const paint = (element: HTMLElement | undefined) => {
-                element?.querySelectorAll<HTMLElement>("a.drop-tile[data-slug]").forEach((tile) => {
-                    photos.get(tile.dataset.slug ?? "")?.then((url) => {
-                        if (!url || cancelled) return;
-                        // A painting is its square's background, "cover": always cropped to fill it.
-                        tile.style.backgroundImage = `url("${url.replace(/"/g, "%22")}")`;
-                        tile.classList.add("is-loaded");
-                    });
-                });
+            const ready = new Map<string, string>();
+            const loading = new Set<string>();
+            const tries = new Map<string, number>();
+            const loadImage = (src: string) => new Promise<boolean>((resolve) => {
+                const img = new Image();
+                img.onload = () => resolve(img.naturalWidth > 0);
+                img.onerror = () => resolve(false);
+                img.src = src;
+            });
+            const load = async (slug: string) => {
+                const source = sources.get(slug);
+                if (!source || loading.has(slug)) return;
+                loading.add(slug);
+                const attempt = (tries.get(slug) ?? 0) + 1;
+                tries.set(slug, attempt);
+                // A retry asks again past any cached failure.
+                const bust = (url: string) => attempt === 1 ? url : `${url}${url.includes("?") ? "&" : "?"}r=${attempt}`;
+                let url = "";
+                if (await loadImage(bust(source.sized))) url = bust(source.sized);
+                else if (await loadImage(bust(source.original))) url = bust(source.original);
+                loading.delete(slug);
+                if (url) ready.set(slug, url);
+                if (!cancelled) paintAll();
             };
+            /** Put each loaded picture into its squares; start loading any still missing. Returns how many wait. */
+            const paintAll = () => {
+                let waiting = 0;
+                el.querySelectorAll<HTMLElement>("a.drop-tile[data-slug]").forEach((tile) => {
+                    const slug = tile.dataset.slug ?? "";
+                    if (!sources.has(slug)) return;
+                    const url = ready.get(slug);
+                    if (url) {
+                        if (!tile.classList.contains("is-loaded")) {
+                            // A painting is its square's background, "cover": always cropped to fill it.
+                            tile.style.backgroundImage = `url("${url.replace(/"/g, "%22")}")`;
+                            tile.classList.add("is-loaded");
+                        }
+                    } else {
+                        waiting++;
+                        if ((tries.get(slug) ?? 0) < 20) void load(slug);
+                    }
+                });
+                return waiting;
+            };
+            const watcher = window.setInterval(() => {
+                if (cancelled) return;
+                const squares = el.querySelectorAll("a.drop-tile[data-slug]").length;
+                if (squares > 0 && paintAll() === 0) window.clearInterval(watcher);
+            }, 500);
+            cleanups.push(() => window.clearInterval(watcher));
 
             for (const group of groupByPlace(list)) {
                 const tiles = group
@@ -109,7 +137,7 @@ export default function DropMap({pieces}: { pieces: Piece[] }) {
                     .join("");
                 const icon = L.divIcon({className: "drop-marker", html: `<div class="drop-group">${tiles}</div>`, iconSize: [0, 0]});
                 const marker = L.marker([group[0].location.lat, group[0].location.lng], {icon, keyboard: false});
-                marker.on("add", () => paint(marker.getElement()));
+                marker.on("add", () => paintAll());
                 marker.addTo(map);
                 marker.on("click", (e) => {
                     const tile = (e.originalEvent.target as HTMLElement | null)?.closest<HTMLAnchorElement>("a[data-slug]");
