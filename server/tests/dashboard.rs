@@ -1426,6 +1426,23 @@ async fn a_paid_checkout_is_recorded_once_emailed_and_sells_out_the_edition() {
     let (_, orders) = artist.get("/sites/acme/orders").await;
     assert!(orders["orders"][0]["shippedAt"].is_string());
     assert_eq!(artist.put(&format!("/sites/acme/orders/{id}"), json!({ "shipped": false })).await.0, StatusCode::NO_CONTENT);
+    // Its buyer and address can be corrected.
+    let details = json!({ "details": {
+        "customerName": "  Ana   Bell ", "customerEmail": "ana.bell@example.com", "customerPhone": "",
+        "shippingAddress": { "name": "Ana Bell", "line1": "9 New Rd", "line2": "", "city": "Victoria", "state": "BC", "postal_code": "V8V 1A1", "country": "ca" }
+    } });
+    assert_eq!(artist.put(&format!("/sites/acme/orders/{id}"), details).await.0, StatusCode::NO_CONTENT);
+    let (_, orders) = artist.get("/sites/acme/orders").await;
+    let order = &orders["orders"][0];
+    assert_eq!(order["customerName"], "Ana Bell");
+    assert_eq!(order["customerEmail"], "ana.bell@example.com");
+    assert_eq!(order["customerPhone"], Value::Null);
+    assert_eq!(order["shippingAddress"]["line1"], "9 New Rd");
+    assert_eq!(order["shippingAddress"]["line2"], Value::Null);
+    assert_eq!(order["shippingAddress"]["country"], "CA");
+    assert_eq!(order["shippedAt"], Value::Null, "editing doesn't change shipped");
+    let bad = json!({ "details": { "shippingAddress": { "country": "Canada" } } });
+    assert_eq!(artist.put(&format!("/sites/acme/orders/{id}"), bad).await.0, StatusCode::BAD_REQUEST);
     // Another site's orders are off limits.
     assert_eq!(artist.get("/sites/other/orders").await.0, StatusCode::FORBIDDEN);
 

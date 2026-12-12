@@ -232,6 +232,14 @@ export interface FormMessage {
   createdAt: string;
 }
 
+/** The parts of an order that can be corrected in the dashboard. */
+export interface OrderDetails {
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  shippingAddress: { name: string; line1: string; line2: string; city: string; state: string; postal_code: string; country: string };
+}
+
 export interface Order {
   id: string;
   printSlug: string | null;
@@ -433,6 +441,8 @@ export const api = {
   orders: (siteId: string) => request<{ orders: Order[]; connected: boolean }>("GET", `${site(siteId)}/orders`),
   setShipped: (siteId: string, id: string, shipped: boolean) =>
     request<void>("PUT", `${site(siteId)}/orders/${encodeURIComponent(id)}`, { shipped }),
+  updateOrder: (siteId: string, id: string, details: OrderDetails) =>
+    request<void>("PUT", `${site(siteId)}/orders/${encodeURIComponent(id)}`, { details }),
   drops: (siteId: string) => request<{ drops: Drop[] }>("GET", `${site(siteId)}/drops`),
   saveDrop: (siteId: string, slug: string, drop: { title: string; description: string; artworks: string[] }) =>
     request<{ drop: Drop }>("PUT", `${site(siteId)}/drops/${encodeURIComponent(slug)}`, { drop }),

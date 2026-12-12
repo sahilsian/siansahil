@@ -1,4 +1,5 @@
-//! Print orders in the dashboard: the list, and ticking an order off as shipped.
+//! Print orders in the dashboard: the list, ticking an order off as shipped, and
+//! correcting its buyer and delivery details.
 
 use actix_web::{web, HttpResponse};
 use serde_json::json;
@@ -7,7 +8,7 @@ use uuid::Uuid;
 
 use super::{site_for, SignedIn};
 use crate::content::tenant_exists;
-use crate::dashboard::orders::{list_orders, set_shipped};
+use crate::dashboard::orders::{list_orders, set_shipped, update_details, OrderDetails};
 use crate::dashboard::stripe::Stripe;
 use crate::routes::error::ApiError;
 
@@ -29,23 +30,32 @@ pub async fn list(
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ShippedRequest {
-    shipped: bool,
+pub struct OrderUpdate {
+    shipped: Option<bool>,
+    details: Option<OrderDetails>,
 }
 
-/// PUT /sites/{site}/orders/{id} { shipped } → 204
-#[tracing::instrument(name = "Mark order shipped", skip(user, path, body, pool), fields(user = %user.username, site = %path.0, order = %path.1))]
+/// PUT /sites/{site}/orders/{id} { shipped?, details? } → 204
+#[tracing::instrument(name = "Update order", skip(user, path, body, pool), fields(user = %user.username, site = %path.0, order = %path.1))]
 pub async fn update(
     SignedIn(user): SignedIn,
     path: web::Path<(String, String)>,
-    body: web::Json<ShippedRequest>,
+    body: web::Json<OrderUpdate>,
     pool: web::Data<PgPool>,
 ) -> Result<HttpResponse, ApiError> {
     let (site, id) = path.into_inner();
     let tenant = site_for(&user, &site)?;
     let id = Uuid::parse_str(&id).map_err(|_| ApiError::NotFound("order", id.clone()))?;
-    if !set_shipped(&pool, &tenant, id, body.shipped).await? {
-        return Err(ApiError::NotFound("order", id.to_string()));
+    let missing = || ApiError::NotFound("order", id.to_string());
+    if let Some(details) = &body.details {
+        if !update_details(&pool, &tenant, id, details).await?.map_err(ApiError::BadRequest)? {
+            return Err(missing());
+        }
+    }
+    if let Some(shipped) = body.shipped {
+        if !set_shipped(&pool, &tenant, id, shipped).await? {
+            return Err(missing());
+        }
     }
     Ok(HttpResponse::NoContent().finish())
 }

@@ -206,6 +206,100 @@ pub async fn set_shipped(pool: &PgPool, tenant: &TenantId, id: Uuid, shipped: bo
     Ok(result.rows_affected() == 1)
 }
 
+/// An order's buyer and delivery details, as corrected in the dashboard.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrderDetails {
+    #[serde(default)]
+    pub customer_name: String,
+    #[serde(default)]
+    pub customer_email: String,
+    #[serde(default)]
+    pub customer_phone: String,
+    #[serde(default)]
+    pub shipping_address: AddressInput,
+}
+
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddressInput {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub line1: String,
+    #[serde(default)]
+    pub line2: String,
+    #[serde(default)]
+    pub city: String,
+    #[serde(default)]
+    pub state: String,
+    #[serde(default)]
+    pub postal_code: String,
+    #[serde(default)]
+    pub country: String,
+}
+
+/// Check and tidy edited details: trimmed, blanks become empty, the country a
+/// two-letter code (e.g. "CA"). Returns a message for the first problem found.
+pub fn clean_details(details: &OrderDetails) -> Result<(Option<String>, Option<String>, Option<String>, Option<Value>), String> {
+    let field = |v: &str, label: &str, max: usize| -> Result<Option<String>, String> {
+        let v = v.split_whitespace().collect::<Vec<_>>().join(" ");
+        if v.chars().count() > max {
+            return Err(format!("{label} is too long (at most {max} characters)."));
+        }
+        Ok(Some(v).filter(|v| !v.is_empty()))
+    };
+    let email = field(&details.customer_email, "Email", 254)?;
+    if let Some(e) = &email {
+        let (user, domain) = e.split_once('@').unwrap_or(("", ""));
+        if user.is_empty() || !domain.contains('.') || e.contains(' ') {
+            return Err("Email doesn't look like an email address.".into());
+        }
+    }
+    let a = &details.shipping_address;
+    let country = field(&a.country, "Country", 2)?.map(|c| c.to_uppercase());
+    if country.as_deref().is_some_and(|c| c.len() != 2 || !c.chars().all(|ch| ch.is_ascii_alphabetic())) {
+        return Err("Country must be a two-letter code, like CA or US.".into());
+    }
+    let address = json!({
+        "name": field(&a.name, "Recipient name", 200)?,
+        "line1": field(&a.line1, "Address line 1", 200)?,
+        "line2": field(&a.line2, "Address line 2", 200)?,
+        "city": field(&a.city, "City", 100)?,
+        "state": field(&a.state, "Province / state", 100)?,
+        "postal_code": field(&a.postal_code, "Postal code", 20)?,
+        "country": country,
+    });
+    let any_address = address.as_object().is_some_and(|o| o.values().any(|v| !v.is_null()));
+    Ok((
+        field(&details.customer_name, "Buyer name", 200)?,
+        email,
+        field(&details.customer_phone, "Phone", 40)?,
+        any_address.then_some(address),
+    ))
+}
+
+/// Save corrected buyer and delivery details. Returns false if it isn't this site's order.
+pub async fn update_details(pool: &PgPool, tenant: &TenantId, id: Uuid, details: &OrderDetails) -> Result<Result<bool, String>, sqlx::Error> {
+    let (name, email, phone, address) = match clean_details(details) {
+        Ok(cleaned) => cleaned,
+        Err(message) => return Ok(Err(message)),
+    };
+    let result = sqlx::query(
+        "UPDATE print_orders SET customer_name = $3, customer_email = $4, customer_phone = $5, shipping_address = $6
+         WHERE tenant_id = $1 AND id = $2",
+    )
+    .bind(tenant.as_ref())
+    .bind(id)
+    .bind(name)
+    .bind(email)
+    .bind(phone)
+    .bind(address)
+    .execute(pool)
+    .await?;
+    Ok(Ok(result.rows_affected() == 1))
+}
+
 /// "Name\nLine 1\nLine 2\nCity, State Postal\nCountry" for emails.
 pub fn address_lines(address: &Value) -> String {
     let s = |k: &str| address[k].as_str().map(str::trim).filter(|v| !v.is_empty());
