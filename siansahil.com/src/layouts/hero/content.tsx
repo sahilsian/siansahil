@@ -57,7 +57,7 @@ export const Content = ({title="Test", description="Test", profile, primary, sec
 }
 
 /**
- * A white "Prints" button to the newest print drop, when the site has one; the site
+ * A white "Prints" button to the gallery, when the site has a print drop; the site
  * label `heroDropButton` renames it.
  */
 const DropButton = () => {
@@ -65,7 +65,7 @@ const DropButton = () => {
     const newest = drops?.[0]
     if (!newest) return null
     const label = labels.heroDropButton ?? "Prints"
-    return <Button button={{id: 3, variant: "white", label, target: "internal", route: "/drops"}} />
+    return <Button button={{id: 3, variant: "white", label, target: "internal", route: "/products"}} />
 }
 
 const Title = ({title, processing}: { title: string; processing: boolean }) => (
