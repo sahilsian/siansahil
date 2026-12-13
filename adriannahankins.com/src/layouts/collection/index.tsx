@@ -11,10 +11,13 @@ interface CollectionProps {
     pageInfo: PageInfoProps;
     categories: CollectionCategory[]
     currentCollection: string
+    /** Heading and line above the grid, instead of the collection's own (the Prints page). */
+    title?: string
+    description?: string
 }
 
 
-const CollectionLayout = ({collection, pageInfo, type, categories, currentCollection}:CollectionProps) => {
+const CollectionLayout = ({collection, pageInfo, type, categories, currentCollection, title, description}:CollectionProps) => {
     const controlMachine = useAppState()
     const currentCategory = currentCollection
 
@@ -25,7 +28,7 @@ const CollectionLayout = ({collection, pageInfo, type, categories, currentCollec
     return (
         <div className={`Collection ${type} lg:px-22 px-6 relative min-h-screen`}>
             <Background></Background>
-            <Content categoryKey={currentCategory} controlMachine={controlMachine} title={layoutTitle} description={layoutDescription}></Content>
+            <Content categoryKey={currentCategory} controlMachine={controlMachine} title={title ?? layoutTitle} description={description ?? layoutDescription}></Content>
             <List categories={categories} currentCollection={currentCollection} controlMachine={controlMachine} pageInfo={pageInfo} collection={collection}></List>
         </div>
     )

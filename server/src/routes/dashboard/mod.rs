@@ -14,6 +14,7 @@
 //!   DELETE /api/v1/dashboard/sites/{siteId}/artworks/{slug}
 //!   GET    /api/v1/dashboard/sites/{siteId}/media                    images already uploaded or in use
 //!   POST   /api/v1/dashboard/sites/{siteId}/media?name=photo.jpg     body = image bytes
+//!   PUT    /api/v1/dashboard/sites/{siteId}/home-cover               the home page cover picture (or null)
 //!   GET    /api/v1/dashboard/sites/{siteId}/mailing-list
 //!   POST   /api/v1/dashboard/sites/{siteId}/mailing-list/add         { emails } (import an existing list)
 //!   POST   /api/v1/dashboard/sites/{siteId}/mailing-list/remove      { email }
@@ -58,6 +59,7 @@ mod auth;
 mod documents;
 mod drops;
 mod mailing_list;
+mod home_cover;
 mod media;
 mod messages;
 mod orders;
@@ -180,6 +182,7 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
         .route("/sites/{site}/shipping", web::put().to(prints::save_shipping))
         .route("/sites/{site}/orders", web::get().to(orders::list))
         .route("/sites/{site}/orders/{id}", web::put().to(orders::update))
+        .route("/sites/{site}/home-cover", web::put().to(home_cover::put))
         .route("/sites/{site}/drops", web::get().to(drops::list))
         .service(
             web::resource("/sites/{site}/drops/{slug}")

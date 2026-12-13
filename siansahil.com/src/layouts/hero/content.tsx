@@ -3,7 +3,6 @@ import Button, {ButtonData} from "@/components/routerButton";
 import Image, {StrapiImage} from "@/components/image";
 import {useAppState} from "@/hooks/useAppState.ts";
 import Spinner from "@/components/spinner";
-import {useSite} from "@/contexts/site/siteContext.tsx";
 
 interface ContentProps {
     title: string;
@@ -48,24 +47,11 @@ export const Content = ({title="Test", description="Test", profile, primary, sec
                 <div className={"ControlGroup flex flex-wrap gap-4 mt-4"}>
                     <Button button={primary} ></Button>
                     {secondary && <Button button={secondary}></Button>}
-                    <DropButton />
                 </div>
 
             </div>
         </div>
     )
-}
-
-/**
- * A white "Prints" button to the gallery, when the site has a print drop; the site
- * label `heroDropButton` renames it.
- */
-const DropButton = () => {
-    const {drops, labels} = useSite()
-    const newest = drops?.[0]
-    if (!newest) return null
-    const label = labels.heroDropButton ?? "Prints"
-    return <Button button={{id: 3, variant: "white", label, target: "internal", route: "/products"}} />
 }
 
 const Title = ({title, processing}: { title: string; processing: boolean }) => (

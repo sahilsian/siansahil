@@ -72,6 +72,8 @@ pub async fn get_site(tenant_id: web::Path<String>, pool: web::Data<PgPool>) -> 
     let mut drops = list_documents(&pool, &tenant, DocType::Drop).await?;
     crate::dashboard::drops::newest_first(&mut drops);
     site["drops"] = Value::Array(drops.iter().map(|d| json!({ "slug": d["slug"], "title": d["title"] })).collect());
+    // Whether the site sells prints at all, so the website can show a Prints link.
+    site["hasPrints"] = json!(!list_documents(&pool, &tenant, DocType::Print).await?.is_empty());
     Ok(ok(site))
 }
 
@@ -259,14 +261,21 @@ pub async fn get_collection(
     let mut summaries = product_summaries(&collection, products, &query);
     // Cards show a "Prints available" button for paintings with a print buyers can get
     // now; `printSlug` is where the button goes: the default print if it can be bought, else
-    // the first such print.
+    // the first such print. `printPageSlug` is the print the Prints page's card opens, for
+    // every painting with a print on show: one on sale, else coming soon, else sold out.
     let prints = list_documents(&pool, &tenant, DocType::Print).await?;
     for summary in &mut summaries {
         let slug = summary["slug"].as_str().unwrap_or_default().to_string();
-        let first = size_options(&slug, defaults.get(&slug).map(String::as_str), prints.iter())
-            .into_iter()
-            .find(|o| !o["soldOut"].as_bool().unwrap_or(false) && !o["comingSoon"].as_bool().unwrap_or(false));
-        let first = first.filter(|_| !hidden.contains(&slug));
+        let options = size_options(&slug, defaults.get(&slug).map(String::as_str), prints.iter());
+        let flag = |o: &Value, key: &str| o[key].as_bool().unwrap_or(false);
+        let first = options.iter().find(|o| !flag(o, "soldOut") && !flag(o, "comingSoon")).filter(|_| !hidden.contains(&slug));
+        let page = first
+            .or_else(|| options.iter().find(|o| !flag(o, "soldOut")))
+            .or_else(|| options.first())
+            .filter(|_| !hidden.contains(&slug));
+        if let Some(page) = page {
+            summary["printPageSlug"] = page["slug"].clone();
+        }
         summary["printsAvailable"] = json!(first.is_some());
         if let Some(first) = first {
             summary["printSlug"] = first["slug"].clone();

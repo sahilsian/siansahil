@@ -1,29 +1,78 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { getPage, getPrints, toPageSeo } from "@/lib/content";
+import {
+    getCollection,
+    getCollectionSummaries,
+    getPage,
+    toCollectionCategories,
+    toListItem,
+    toPageSeo,
+} from "@/lib/content";
+import CollectionRenderer from "@/components/renderers/collectionRenderer";
 import { pageHead } from "@/lib/seo.ts";
-import PageLayout from "@/layouts/page";
-import PrintList from "@/layouts/prints/list.tsx";
 
+// The gallery page's document says which collection is shown by default.
+const GALLERY_PAGE = "products"
+// This page's own document: its heading, line and search-engine text.
 const PAGE_SLUG = "prints"
 
-// /prints — every print for sale (each is its own listing, linked to a painting).
+/**
+ * /prints — the gallery, but only paintings with prints, and each card opens the
+ * painting's print page (sizes, price, quantity) instead of the painting.
+ */
 export const Route = createFileRoute('/prints')({
+    validateSearch: (search: Record<string, unknown>) => ({
+        title: search.title ? String(search.title) : undefined,
+        collection: search.collection ? String(search.collection) : undefined,
+    }),
     component: RouteComponent,
-    loader: async ({ context }) => {
-        const [page, prints] = await Promise.all([
-            context.queryClient.ensureQueryData({ queryKey: ["page", PAGE_SLUG], queryFn: () => getPage(PAGE_SLUG) }),
-            context.queryClient.ensureQueryData({ queryKey: ["prints"], queryFn: getPrints }),
+    loaderDeps: ({ search: { title, collection } }) => ({ title, collection }),
+    loader: async ({ context, deps: { title, collection } }) => {
+        const [gallery, page] = await Promise.all([
+            context.queryClient.ensureQueryData({ queryKey: ["page", GALLERY_PAGE], queryFn: () => getPage(GALLERY_PAGE) }),
+            // Optional: without a prints page document the page still works, titled "Prints".
+            context.queryClient.ensureQueryData({ queryKey: ["page", PAGE_SLUG], queryFn: () => getPage(PAGE_SLUG) }).catch(() => null),
         ])
-        return { page, prints, seo: toPageSeo(page.seo) }
+        const block = gallery.blocks.find((b) => b.type === "collection")
+        const collectionId = collection ?? (block?.type === "collection" ? block.defaultCollection : undefined)
+        if (!collectionId) throw new Error(`Page '${GALLERY_PAGE}' has no collection block`)
+
+        const [summaries, current] = await Promise.all([
+            context.queryClient.ensureQueryData({ queryKey: ["collections"], queryFn: getCollectionSummaries }),
+            context.queryClient.fetchQuery({
+                queryKey: ["collection", collectionId, title ?? ""],
+                queryFn: () => getCollection(collectionId, title),
+            }),
+        ])
+
+        // Only paintings with a print; the card goes to that print (/prints/<print>).
+        const items = current.products
+            .filter((product) => product.printPageSlug)
+            .map((product) => ({ ...toListItem(product), slug: product.printPageSlug!, printsAvailable: false, hideStatus: true }))
+
+        return {
+            items,
+            collectionId,
+            title: page?.layout?.title ?? "Prints",
+            description: page?.layout?.description ?? "",
+            seo: page ? toPageSeo(page.seo) : toPageSeo(current.seo),
+            categories: toCollectionCategories(summaries),
+        }
     },
     head: ({ loaderData }) => pageHead(loaderData?.seo),
 })
 
 function RouteComponent() {
-    const { page, prints } = Route.useLoaderData()
-    return (
-        <PageLayout title={page.layout?.title ?? "Prints"} description={page.layout?.description ?? ""}>
-            <PrintList prints={prints} />
-        </PageLayout>
-    )
+    const { items, categories, collectionId, title, description } = Route.useLoaderData()
+    return <div>
+        <CollectionRenderer
+            type={"product"}
+            pageInfo={{ page: 1, pageSize: items.length, pageCount: 1, total: items.length }}
+            collection={items}
+            categories={categories}
+            currentCollection={collectionId}
+            title={title}
+            description={description}
+        >
+        </CollectionRenderer>
+    </div>
 }

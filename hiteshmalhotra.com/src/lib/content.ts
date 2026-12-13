@@ -82,13 +82,13 @@ function toMenuItem(item: NavItem, index: number, category: string): MenuItemPro
 
 export function toHeaderMenu(site: SiteDoc) {
     const { title, items } = site.nav.header;
-    // A site with print drops gets a Drops link, after Gallery (or at the end).
-    const withDrops: NavItem[] = [...items];
-    if (site.drops?.length && !items.some((item) => item.to === "/drops")) {
+    // A site that sells prints gets a Prints link, after Gallery (or at the end).
+    const withPrints: NavItem[] = [...items];
+    if (site.hasPrints && !items.some((item) => item.to === "/prints")) {
         const gallery = items.findIndex((item) => item.to === "/products");
-        withDrops.splice(gallery >= 0 ? gallery + 1 : withDrops.length, 0, { label: site.labels.drops ?? "Print Drops", to: "/drops" } as NavItem);
+        withPrints.splice(gallery >= 0 ? gallery + 1 : withPrints.length, 0, { label: site.labels.prints ?? "Prints", to: "/prints" } as NavItem);
     }
-    return { title, mainMenuItems: withDrops.map((item, i) => toMenuItem(item, i, "")) };
+    return { title, mainMenuItems: withPrints.map((item, i) => toMenuItem(item, i, "")) };
 }
 
 export function toFooterMenu(site: SiteDoc) {

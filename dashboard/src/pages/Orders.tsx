@@ -5,22 +5,8 @@ import { api, type Order, type OrderDetails } from "../api";
 import { useSite } from "../session";
 import { formatMoney } from "../lib/money";
 import { useToast } from "../components/Toast";
-import {
-  Alert,
-  Button,
-  Card,
-  Field,
-  PageHeader,
-  Spinner,
-  TextInput,
-  errorMessage,
-} from "../components/ui";
-import {
-  chitChatsCsv,
-  downloadCsv,
-  orderNumber,
-  shippable,
-} from "../lib/chitchats";
+import { Alert, Button, Card, Field, PageHeader, Spinner, TextInput, errorMessage } from "../components/ui";
+import { chitChatsCsv, downloadCsv, orderNumber, shippable } from "../lib/chitchats";
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, {
@@ -28,23 +14,15 @@ const when = (iso: string) =>
     timeStyle: "short",
   });
 
-function Address({
-  address,
-}: {
-  address: NonNullable<Order["shippingAddress"]>;
-}) {
-  const cityLine = [address.city, address.state, address.postal_code]
-    .filter(Boolean)
-    .join(" ");
+function Address({ address }: { address: NonNullable<Order["shippingAddress"]> }) {
+  const cityLine = [address.city, address.state, address.postal_code].filter(Boolean).join(" ");
   return (
     <address className="text-sm not-italic leading-relaxed text-stone-800">
-      {[address.name, address.line1, address.line2, cityLine, address.country]
-        .filter(Boolean)
-        .map((line, i) => (
-          <span key={i} className="block">
-            {line}
-          </span>
-        ))}
+      {[address.name, address.line1, address.line2, cityLine, address.country].filter(Boolean).map((line, i) => (
+        <span key={i} className="block">
+          {line}
+        </span>
+      ))}
     </address>
   );
 }
@@ -75,27 +53,12 @@ function OrderEditor({ order, onDone }: { order: Order; onDone: () => void }) {
   const [details, setDetails] = useState<OrderDetails>(() => detailsOf(order));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const buyer = (
-    key: "customerName" | "customerEmail" | "customerPhone",
-    label: string,
-    type = "text",
-  ) => (
+  const buyer = (key: "customerName" | "customerEmail" | "customerPhone", label: string, type = "text") => (
     <Field label={label}>
-      {(id) => (
-        <TextInput
-          id={id}
-          type={type}
-          value={details[key]}
-          onChange={(e) => setDetails({ ...details, [key]: e.target.value })}
-        />
-      )}
+      {(id) => <TextInput id={id} type={type} value={details[key]} onChange={(e) => setDetails({ ...details, [key]: e.target.value })} />}
     </Field>
   );
-  const address = (
-    key: keyof OrderDetails["shippingAddress"],
-    label: string,
-    hint?: string,
-  ) => (
+  const address = (key: keyof OrderDetails["shippingAddress"], label: string, hint?: string) => (
     <Field label={label} hint={hint}>
       {(id) => (
         <TextInput
@@ -135,9 +98,7 @@ function OrderEditor({ order, onDone }: { order: Order; onDone: () => void }) {
         {buyer("customerEmail", "Email", "email")}
         {buyer("customerPhone", "Phone", "tel")}
       </div>
-      <p className="text-xs font-medium uppercase tracking-wide text-stone-500">
-        Ship to
-      </p>
+      <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Ship to</p>
       <div className="grid gap-3 sm:grid-cols-2">
         {address("name", "Recipient name")}
         {address("line1", "Address line 1")}
@@ -160,15 +121,7 @@ function OrderEditor({ order, onDone }: { order: Order; onDone: () => void }) {
   );
 }
 
-function OrderCard({
-  order,
-  onToggle,
-  busy,
-}: {
-  order: Order;
-  onToggle: (shipped: boolean) => void;
-  busy: boolean;
-}) {
+function OrderCard({ order, onToggle, busy }: { order: Order; onToggle: (shipped: boolean) => void; busy: boolean }) {
   const shipped = Boolean(order.shippedAt);
   const [editing, setEditing] = useState(false);
   return (
@@ -178,25 +131,15 @@ function OrderCard({
           <p className="font-medium text-stone-900">
             {order.printName}
             {order.quantity > 1 && (
-              <span className="ml-2 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700">
-                × {order.quantity}
-              </span>
+              <span className="ml-2 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700">× {order.quantity}</span>
             )}
           </p>
           <p className="text-sm text-stone-600">
-            <span className="font-mono text-stone-500">
-              #{orderNumber(order)}
-            </span>{" "}
-            · {when(order.createdAt)} ·{" "}
+            <span className="font-mono text-stone-500">#{orderNumber(order)}</span> · {when(order.createdAt)} ·{" "}
             {formatMoney(order.amountTotalCents, order.currency)}
-            {order.shippingCents > 0 &&
-              ` (incl. ${formatMoney(order.shippingCents, order.currency)} shipping)`}
+            {order.shippingCents > 0 && ` (incl. ${formatMoney(order.shippingCents, order.currency)} shipping)`}
           </p>
-          {order.shippingMethod && (
-            <p className="text-sm font-medium text-stone-800">
-              {order.shippingMethod}
-            </p>
-          )}
+          {order.shippingMethod && <p className="text-sm font-medium text-stone-800">{order.shippingMethod}</p>}
         </div>
         <span
           className={`rounded-full px-2 py-0.5 text-xs font-medium ${shipped ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}`}
@@ -209,33 +152,18 @@ function OrderCard({
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1 text-sm">
-            <p className="text-xs font-medium uppercase tracking-wide text-stone-500">
-              Buyer
-            </p>
-            <p className="text-stone-800">
-              {order.customerName ?? "No name given"}
-            </p>
+            <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Buyer</p>
+            <p className="text-stone-800">{order.customerName ?? "No name given"}</p>
             {order.customerEmail && (
-              <a
-                href={`mailto:${order.customerEmail}`}
-                className="inline-flex items-center gap-1 text-stone-700 underline"
-              >
+              <a href={`mailto:${order.customerEmail}`} className="inline-flex items-center gap-1 text-stone-700 underline">
                 <Mail size={14} /> {order.customerEmail}
               </a>
             )}
-            {order.customerPhone && (
-              <p className="text-stone-700">{order.customerPhone}</p>
-            )}
+            {order.customerPhone && <p className="text-stone-700">{order.customerPhone}</p>}
           </div>
           <div className="space-y-1">
-            <p className="text-xs font-medium uppercase tracking-wide text-stone-500">
-              Ship to
-            </p>
-            {order.shippingAddress ? (
-              <Address address={order.shippingAddress} />
-            ) : (
-              <p className="text-sm text-stone-500">No address</p>
-            )}
+            <p className="text-xs font-medium uppercase tracking-wide text-stone-500">Ship to</p>
+            {order.shippingAddress ? <Address address={order.shippingAddress} /> : <p className="text-sm text-stone-500">No address</p>}
           </div>
         </div>
       )}
@@ -250,9 +178,7 @@ function OrderCard({
           />
           <span className="text-sm text-stone-800">
             Shipped
-            {order.shippedAt
-              ? ` on ${new Date(order.shippedAt).toLocaleDateString(undefined, { dateStyle: "medium" })}`
-              : ""}
+            {order.shippedAt ? ` on ${new Date(order.shippedAt).toLocaleDateString(undefined, { dateStyle: "medium" })}` : ""}
           </span>
         </label>
         {!editing && (
@@ -281,9 +207,8 @@ function ChitChatsExport({ orders }: { orders: Order[] }) {
       title="Export for Chit Chats"
       description={
         <>
-          A CSV of every unshipped order's shipping address, ready to import at
-          chitchats.com (Import → CSV). Packaging and postage are set in Chit
-          Chats.
+          A CSV of every unshipped order's shipping address, ready to import at chitchats.com (Import → CSV). Packaging and postage are set
+          in Chit Chats.
         </>
       }
     >
@@ -292,11 +217,7 @@ function ChitChatsExport({ orders }: { orders: Order[] }) {
           <Download size={16} /> Export {included.length} unshipped order
           {included.length === 1 ? "" : "s"}
         </Button>
-        {skipped > 0 && (
-          <span className="text-sm text-stone-600">
-            {skipped} pickup or without an address left out.
-          </span>
-        )}
+        {skipped > 0 && <span className="text-sm text-stone-600">{skipped} pickup or without an address left out.</span>}
       </div>
     </Card>
   );
@@ -342,18 +263,14 @@ export function Orders() {
       {!data.connected && (
         <div className="mb-5">
           <Alert kind="info">
-            New sales aren't being recorded yet: this site's Stripe webhook
-            isn't set up. Stripe still emails you each sale's receipt.
+            New sales aren't being recorded yet: this site's Stripe webhook isn't set up. Stripe still emails you each sale's receipt.
           </Alert>
         </div>
       )}
       <div className="mb-5">
         <ChitChatsExport orders={data.orders} />
       </div>
-      <div
-        className="mb-5 inline-flex rounded-lg border border-stone-200 bg-white p-1"
-        role="tablist"
-      >
+      <div className="mb-5 inline-flex rounded-lg border border-stone-200 bg-white p-1" role="tablist">
         {(
           [
             ["open", "To ship"],
@@ -375,21 +292,13 @@ export function Orders() {
       {shown.length === 0 ? (
         <Alert kind="info">
           <span className="inline-flex items-center gap-2">
-            <Package size={16} />{" "}
-            {filter === "open"
-              ? "Nothing to ship right now."
-              : "No orders yet. Print sales show up here."}
+            <Package size={16} /> {filter === "open" ? "Nothing to ship right now." : "No orders yet. Print sales show up here."}
           </span>
         </Alert>
       ) : (
         <div className="space-y-4">
           {shown.map((order) => (
-            <OrderCard
-              key={order.id}
-              order={order}
-              busy={busyId === order.id}
-              onToggle={(shipped) => toggle(order, shipped)}
-            />
+            <OrderCard key={order.id} order={order} busy={busyId === order.id} onToggle={(shipped) => toggle(order, shipped)} />
           ))}
         </div>
       )}

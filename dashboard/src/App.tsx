@@ -17,9 +17,10 @@ import { PrintEditor, Prints } from "./pages/Prints";
 import { Orders } from "./pages/Orders";
 import { Messages } from "./pages/Messages";
 import { SocialPosts } from "./pages/SocialPosts";
+import { CoverPicker } from "./components/CoverPicker";
 import { DropEditor, Drops } from "./pages/Drops";
 
-function PageText({ slug, title, description }: { slug: string; title: string; description?: string }) {
+function PageText({ slug, title, description, intro }: { slug: string; title: string; description?: string; intro?: React.ReactNode }) {
   const { site } = useSite();
   return (
     <TextEditor
@@ -27,6 +28,7 @@ function PageText({ slug, title, description }: { slug: string; title: string; d
       title={title}
       description={description ?? "Edit the words on this page. Layout and links stay as they are."}
       refs={[{ type: "page", key: slug, title: `${title} page` }]}
+      intro={intro}
     />
   );
 }
@@ -85,7 +87,7 @@ export function App() {
         }
       >
         <Route index element={<Start />} />
-        <Route path="home" element={<PageText slug="home" title="Home" />} />
+        <Route path="home" element={<PageText slug="home" title="Home" intro={<CoverPicker />} />} />
         <Route path="about" element={<PageText slug="about" title="About" />} />
         <Route path="faq" element={<PageText slug="faq" title="FAQ" />} />
         <Route path="contact" element={<PageText slug="contact" title="Contact" />} />

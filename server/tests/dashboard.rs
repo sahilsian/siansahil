@@ -1680,3 +1680,78 @@ async fn photo_copies_are_prepared_ahead_of_time() {
     // Nothing left to do next time (and no second fetch).
     assert_eq!(server::routes::media::prepare_copies(&app.db_pool).await.unwrap(), 0);
 }
+
+#[actix_web::test]
+async fn the_home_page_cover_picture_is_set_reworded_and_removed() {
+    let app = spawn_app().await;
+    seed_sites(&app).await;
+    let boss = superadmin(&app).await;
+    let artist = editor(&app, &boss).await;
+    let home = || async { reqwest::get(format!("{}/api/v1/content/acme/pages/home", app.address)).await.unwrap().json::<Value>().await.unwrap() };
+
+    let picture = json!({ "url": "/cover.jpg", "width": 3000, "height": 2000, "alternativeText": "Mountains" });
+    let (status, body) = artist.put("/sites/acme/home-cover", json!({ "image": picture })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let page = home().await;
+    assert_eq!(page["cover"]["image"]["url"], "/cover.jpg");
+    assert_eq!(page["cover"]["label"], "Shop my latest print drop");
+    assert_eq!(page["cover"]["to"], "/prints");
+    assert_eq!(page["blocks"][0]["title"], "Hello", "the rest of the page is untouched");
+
+    // The button's words are reworded like any other text, and kept when the picture changes;
+    // where it goes is not.
+    let (_, doc) = artist.get("/sites/acme/documents/page/home").await;
+    let mut data = doc["data"].clone();
+    data["cover"]["label"] = json!("See the new prints");
+    let version = doc["version"].as_i64().unwrap();
+    let (status, saved) = artist.put("/sites/acme/documents/page/home", json!({ "data": data, "baseVersion": version })).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let mut moved = saved["data"].clone();
+    moved["cover"]["to"] = json!("https://evil.example");
+    let version = saved["version"].as_i64().unwrap();
+    assert_eq!(artist.put("/sites/acme/documents/page/home", json!({ "data": moved, "baseVersion": version })).await.0, StatusCode::BAD_REQUEST);
+    let other = json!({ "url": "/other.jpg", "width": 10, "height": 10 });
+    assert_eq!(artist.put("/sites/acme/home-cover", json!({ "image": other })).await.0, StatusCode::OK);
+    let page = home().await;
+    assert_eq!(page["cover"]["image"]["url"], "/other.jpg");
+    assert_eq!(page["cover"]["label"], "See the new prints");
+
+    // Unsafe addresses are refused; another site's home page is off limits.
+    let bad = json!({ "url": "javascript:alert(1)", "width": 10, "height": 10 });
+    assert_eq!(artist.put("/sites/acme/home-cover", json!({ "image": bad })).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(artist.put("/sites/other/home-cover", json!({ "image": other })).await.0, StatusCode::FORBIDDEN);
+
+    // Removed: the home page is as before.
+    assert_eq!(artist.put("/sites/acme/home-cover", json!({ "image": null })).await.0, StatusCode::OK);
+    assert!(home().await.get("cover").is_none());
+}
+
+#[actix_web::test]
+async fn the_prints_page_opens_each_paintings_print_even_before_it_goes_on_sale() {
+    let app = spawn_app().await;
+    seed_shop(&app).await;
+    mount_fake_stripe(&app).await;
+    let boss = superadmin(&app).await;
+    let artist = editor(&app, &boss).await;
+    let site = || async { reqwest::get(format!("{}/api/v1/content/acme/site", app.address)).await.unwrap().json::<Value>().await.unwrap() };
+    let gallery = || async {
+        let url = format!("{}/api/v1/content/acme/collections/gallery", app.address);
+        reqwest::get(url).await.unwrap().json::<Value>().await.unwrap()["products"][0].clone()
+    };
+    assert_eq!(site().await["hasPrints"], false);
+    assert!(gallery().await.get("printPageSlug").is_none());
+
+    let soon = json!({ "painting": "old", "title": "Archival", "size": { "width": 8, "height": 10 }, "priceCents": 4000, "comingSoon": true });
+    assert_eq!(artist.post("/sites/acme/prints", json!({ "slug": "old-small", "print": soon })).await.0, StatusCode::CREATED);
+    assert_eq!(site().await["hasPrints"], true);
+    let card = gallery().await;
+    assert_eq!(card["printsAvailable"], false, "nothing to buy yet");
+    assert_eq!(card["printPageSlug"], "old-small", "but the Prints page still shows it");
+
+    // Once one is on sale, that's the one opened.
+    let now = json!({ "painting": "old", "title": "Archival", "size": { "width": 24, "height": 36 }, "priceCents": 18000 });
+    assert_eq!(artist.post("/sites/acme/prints", json!({ "slug": "old-big", "print": now })).await.0, StatusCode::CREATED);
+    let card = gallery().await;
+    assert_eq!(card["printsAvailable"], true);
+    assert_eq!(card["printPageSlug"], "old-big");
+}

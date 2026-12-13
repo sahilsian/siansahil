@@ -131,6 +131,8 @@ export interface SiteDoc {
     url: string;
     /** Print drops, newest first (added by the server); any at all adds a Drops link to the menu. */
     drops?: { slug: string; title: string }[];
+    /** The site sells prints (some print exists): the menu gets a Prints link. */
+    hasPrints?: boolean;
     locale: string;
     currency: string;
     contact: { email: string };
@@ -239,6 +241,24 @@ export interface PrintClubBlock {
     closing: { headline: string; ctaLabel: string };
 }
 
+export interface FaqItem {
+    question: string;
+    answer: string;
+}
+
+/** A group of questions, e.g. "Prints" or "Commissions". */
+export interface FaqCategory {
+    title: string;
+    items: FaqItem[];
+}
+
+/** Questions grouped into categories (older pages: one plain `items` list). */
+export interface FaqBlock {
+    type: "faq";
+    categories?: FaqCategory[];
+    items?: FaqItem[];
+}
+
 export type Block =
     | {
           type: "hero";
@@ -256,7 +276,7 @@ export type Block =
     | { type: "collection"; defaultCollection: string; views: { id: string; columns: number }[] }
     | { type: "imageText"; image: Image; imagePosition: "start" | "end"; body: string }
     | ColBlock
-    | { type: "faq"; items: { question: string; answer: string }[] }
+    | FaqBlock
     | { type: "richText"; body: string }
     | { type: "form"; formId: string }
     | PrintClubBlock;
@@ -292,6 +312,8 @@ export interface ProductSummary {
     printsAvailable?: boolean;
     /** The smallest such print, where that button goes. */
     printSlug?: string;
+    /** The print the Prints page's card opens (on sale, else coming soon, else sold out). */
+    printPageSlug?: string;
 }
 
 export interface CollectionDoc extends CollectionSummary {
@@ -300,10 +322,18 @@ export interface CollectionDoc extends CollectionSummary {
     products: ProductSummary[];
 }
 
+/** The home page's full-screen cover: a picture and one button (set in the dashboard). */
+export interface PageCover {
+    image: Image;
+    label: string;
+    to: string;
+}
+
 export interface PageDoc {
     $type: "page";
     slug: string;
     seo: PageSeo;
+    cover?: PageCover;
     layout?: { title: string; description: string };
     blocks: Block[];
     included: { forms: Record<string, FormDoc>; collections: Record<string, Omit<CollectionDoc, "products">> };

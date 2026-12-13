@@ -181,6 +181,7 @@ function sectionFor(docType: string, path: Path, root: unknown): { section: stri
     return { section: first === "fields" ? "Form fields" : "Form", rest: path };
   }
   if (first === "seo") return { section: LABELS.seo, rest: path.slice(1) };
+  if (first === "cover") return { section: "Cover picture", rest: path.slice(1) };
   if (first === "layout") return { section: LABELS.layout, rest: path.slice(1) };
   return { section: "General", rest: path };
 }
@@ -192,7 +193,8 @@ export function collectFields(docType: string, doc: unknown): TextField[] {
     if (typeof value === "string") {
       const key = String([...path].reverse().find((p) => typeof p === "string") ?? "");
       const { section, rest } = sectionFor(docType, path, doc);
-      const label = labelFor(rest, getAt(doc, path.slice(0, path.length - rest.length)));
+      const label =
+        path[0] === "cover" && key === "label" ? "Button text" : labelFor(rest, getAt(doc, path.slice(0, path.length - rest.length)));
       const kind = RICH_KEYS.has(key) ? "rich" : value.includes("\n") || value.length > 90 ? "multiline" : "line";
       out.push({ path, id: path.join("."), section, label, value, kind });
       return;

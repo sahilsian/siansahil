@@ -18,11 +18,13 @@ interface PostProps {
     availability?: Availability
     /** Set when a print of this painting can be bought: the card shows "Prints Available" linking to it. */
     printSlug?: string
+    /** Leave out the price / sold line (the Prints page, where cards open prints). */
+    hideStatus?: boolean
 }
 
 // Square card: the image fills whatever height the title row leaves.
 const Post =
-    ({ disabled, clickable, slug, title, image, goToPost, store, availability, printSlug}: PostProps & RouterInjectedProps
+    ({ disabled, clickable, slug, title, image, goToPost, store, availability, printSlug, hideStatus}: PostProps & RouterInjectedProps
     ) => {
     const handleClick = () => {
         if (clickable) {
@@ -32,7 +34,7 @@ const Post =
 
     // Price / Sold / Unavailable under the title, when the site shows it (theme.galleryStatus).
     const site = useSite();
-    const status = site.theme.galleryStatus !== false
+    const status = !hideStatus && site.theme.galleryStatus !== false
         ? cardStatusLabel(forSale(store, site.currency), availability, site.labels)
         : null;
 

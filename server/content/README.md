@@ -253,7 +253,7 @@ Block types:
 | `hero` | `title`, `description`, `primary`/`secondary`: `{ label, variant, to, search? }`, `heroImage`, `profileImage` |
 | `collection` | `defaultCollection`, `views: { id, columns }[]` |
 | `imageText` | `image`, `imagePosition: "start" \| "end"`, `body` (rich text) |
-| `faq` | `items: { question, answer (rich text) }[]` |
+| `faq` | `categories: { title, items: { question, answer (rich text) }[] }[]` (older pages: a plain `items` list, shown as one category) |
 | `richText` | `body` |
 | `form` | `formId` |
 | `printClub` | `subscriptionHandle`, `intro`, `announcement`, `details`, `closing` (see `pages/vancouver-print-club.json`) |

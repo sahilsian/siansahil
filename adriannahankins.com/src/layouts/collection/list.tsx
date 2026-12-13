@@ -34,6 +34,7 @@ export const List = ({controlMachine, collection, categories, currentCollection}
                         store={item.store}
                         availability={item.availability}
                         printSlug={item.printsAvailable ? item.printSlug : undefined}
+                        hideStatus={item.hideStatus}
                     />
                 ))}
         </div>;

@@ -1,9 +1,8 @@
-import { ChevronDown } from "lucide-react";
 import type { Block } from "@/lib/api/types.ts";
 import Image from "@/components/image";
 import RichText from "@/components/richText";
-import { getFontStyles } from "@/components/typography/fonts.ts";
 import Col from "@/components/col";
+import Faq from "@/components/faq";
 
 /**
  * Renders the content blocks of a page document (inside PageLayout, or under the
@@ -31,22 +30,7 @@ const PageBlocks = ({ blocks, colHeight = "auto" }: { blocks: Block[]; colHeight
                     );
                 }
                 case "faq":
-                    return (
-                        <div key={index} className={"max-w-[47.5rem] border-t border-[var(--color-border)]"}>
-                            {block.items.map(({ question, answer }) => (
-                                // Native <details>: accessible, keyboard-friendly dropdown with no JS state.
-                                <details key={question} className={"group border-b border-[var(--color-border)]"}>
-                                    <summary className={"flex items-center justify-between gap-4 py-4 cursor-pointer list-none [&::-webkit-details-marker]:hidden"}>
-                                        <span className={getFontStyles("4")}>{question}</span>
-                                        <ChevronDown className={"size-5 shrink-0 transition-transform duration-200 group-open:rotate-180"} aria-hidden />
-                                    </summary>
-                                    <div className={"pb-5"}>
-                                        <RichText richText={answer}></RichText>
-                                    </div>
-                                </details>
-                            ))}
-                        </div>
-                    );
+                    return <Faq key={index} block={block} />;
                 case "richText":
                     return (
                         <div key={index} className={"max-w-[47.5rem] flex flex-col gap-4"}>

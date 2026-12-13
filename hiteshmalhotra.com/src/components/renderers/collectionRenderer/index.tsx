@@ -10,6 +10,9 @@ interface CollectionRendererProps {
     categories: CollectionCategory[]
     /** Id of the collection being shown (from ?collection= or the page default). */
     currentCollection: string
+    /** Heading and line above the grid, instead of the collection's own. */
+    title?: string
+    description?: string
 }
 
 export interface CollectionCategory {
@@ -20,13 +23,15 @@ export interface CollectionCategory {
 }
 
 // Collection Factory
-const CollectionRenderer = ({collection, type, pageInfo, categories, currentCollection}: CollectionRendererProps) => {
+const CollectionRenderer = ({collection, type, pageInfo, categories, currentCollection, title, description}: CollectionRendererProps) => {
     return <CollectionLayout
             type={type}
             collection={collection}
             pageInfo={pageInfo}
             categories={categories}
             currentCollection={currentCollection}
+            title={title}
+            description={description}
         ></CollectionLayout>
 }
 
