@@ -120,6 +120,7 @@ pub fn size_options<'a>(painting: &str, default: Option<&str>, prints: impl Into
                 "slug": p["slug"],
                 "sizeLabel": size_label(&p["size"]),
                 "priceCents": p["priceCents"],
+                "currency": p["currency"],
                 "soldOut": p["soldOut"].as_bool().unwrap_or(false),
                 "comingSoon": is_coming_soon(p),
             });

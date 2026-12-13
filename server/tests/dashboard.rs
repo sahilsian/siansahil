@@ -1754,6 +1754,8 @@ async fn the_prints_page_opens_each_paintings_print_even_before_it_goes_on_sale(
     let card = gallery().await;
     assert_eq!(card["printsAvailable"], false, "nothing to buy yet");
     assert_eq!(card["printPageSlug"], "old-small", "but the Prints page still shows it");
+    assert_eq!(card["printFromCents"], 4000);
+    assert_eq!(card["printCurrency"], "cad");
 
     // Once one is on sale, that's the one opened.
     let now = json!({ "painting": "old", "title": "Archival", "size": { "width": 24, "height": 36 }, "priceCents": 18000 });
@@ -1761,4 +1763,5 @@ async fn the_prints_page_opens_each_paintings_print_even_before_it_goes_on_sale(
     let card = gallery().await;
     assert_eq!(card["printsAvailable"], true);
     assert_eq!(card["printPageSlug"], "old-big");
+    assert_eq!(card["printFromCents"], 4000, "the lowest price, even if that print isn't on sale yet");
 }

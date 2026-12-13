@@ -20,11 +20,13 @@ interface PostProps {
     printSlug?: string
     /** Leave out the price / sold line (the Prints page, where cards open prints). */
     hideStatus?: boolean
+    /** Shown to the right of the title: e.g. "From $40" (the Prints page). */
+    fromPrice?: string
 }
 
 // Square card: the image fills whatever height the title row leaves.
 const Post =
-    ({ disabled, clickable, slug, title, image, goToPost, store, availability, printSlug, hideStatus}: PostProps & RouterInjectedProps
+    ({ disabled, clickable, slug, title, image, goToPost, store, availability, printSlug, hideStatus, fromPrice}: PostProps & RouterInjectedProps
     ) => {
     const handleClick = () => {
         if (clickable) {
@@ -56,6 +58,11 @@ const Post =
                     <Typography underline level={"4"} value={title} />
                     {status && <Typography secondary level={"small"} value={status} />}
                 </div>
+                {fromPrice && (
+                    <span className={"shrink-0 pt-[0.125rem]"}>
+                        <Typography secondary level={"small"} value={fromPrice} />
+                    </span>
+                )}
                 {printSlug && (
                     <Link
                         to={"/prints/$slug"}

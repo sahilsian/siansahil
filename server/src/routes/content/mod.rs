@@ -263,6 +263,7 @@ pub async fn get_collection(
     // now; `printSlug` is where the button goes: the default print if it can be bought, else
     // the first such print. `printPageSlug` is the print the Prints page's card opens, for
     // every painting with a print on show: one on sale, else coming soon, else sold out.
+    // `printFromCents` / `printCurrency`: its lowest print price, for "From $40".
     let prints = list_documents(&pool, &tenant, DocType::Print).await?;
     for summary in &mut summaries {
         let slug = summary["slug"].as_str().unwrap_or_default().to_string();
@@ -275,6 +276,21 @@ pub async fn get_collection(
             .filter(|_| !hidden.contains(&slug));
         if let Some(page) = page {
             summary["printPageSlug"] = page["slug"].clone();
+        }
+        // "From $40": the lowest price among its prints that can still be had (on sale or
+        // coming soon), else among all of them.
+        if !hidden.contains(&slug) {
+            let price = |o: &&Value| o["priceCents"].as_i64();
+            let cheapest = options
+                .iter()
+                .filter(|o| !flag(o, "soldOut"))
+                .filter(|o| price(o).is_some())
+                .min_by_key(|o| price(o))
+                .or_else(|| options.iter().filter(|o| price(o).is_some()).min_by_key(|o| price(o)));
+            if let Some(cheapest) = cheapest {
+                summary["printFromCents"] = cheapest["priceCents"].clone();
+                summary["printCurrency"] = cheapest["currency"].clone();
+            }
         }
         summary["printsAvailable"] = json!(first.is_some());
         if let Some(first) = first {

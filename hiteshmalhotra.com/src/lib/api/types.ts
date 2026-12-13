@@ -92,6 +92,8 @@ export interface SiteLabels {
     viewPainting?: string;
     /** Prints page: shown when nothing is for sale. */
     noPrints?: string;
+    /** Prints page cards: the word before the lowest price (default "From", as in "From $40"). */
+    printCardFrom?: string;
     /** Line under "Original Available" on the prints page; followed by the inquire link. */
     originalAvailableNote?: string;
     /** Inquiry pop-up's starting message when theme.itemInquiry is on; {title} = the item's name. */
@@ -314,6 +316,9 @@ export interface ProductSummary {
     printSlug?: string;
     /** The print the Prints page's card opens (on sale, else coming soon, else sold out). */
     printPageSlug?: string;
+    /** Its lowest print price, for "From $40" on the Prints page. */
+    printFromCents?: number;
+    printCurrency?: string;
 }
 
 export interface CollectionDoc extends CollectionSummary {

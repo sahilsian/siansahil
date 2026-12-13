@@ -3,11 +3,13 @@ import {
     getCollection,
     getCollectionSummaries,
     getPage,
+    getSite,
     toCollectionCategories,
     toListItem,
     toPageSeo,
 } from "@/lib/content";
 import CollectionRenderer from "@/components/renderers/collectionRenderer";
+import { formatPrice } from "@/lib/store";
 import { pageHead } from "@/lib/seo.ts";
 
 // The gallery page's document says which collection is shown by default.
@@ -27,11 +29,13 @@ export const Route = createFileRoute('/prints')({
     component: RouteComponent,
     loaderDeps: ({ search: { title, collection } }) => ({ title, collection }),
     loader: async ({ context, deps: { title, collection } }) => {
-        const [gallery, page] = await Promise.all([
+        const [gallery, page, site] = await Promise.all([
             context.queryClient.ensureQueryData({ queryKey: ["page", GALLERY_PAGE], queryFn: () => getPage(GALLERY_PAGE) }),
             // Optional: without a prints page document the page still works, titled "Prints".
             context.queryClient.ensureQueryData({ queryKey: ["page", PAGE_SLUG], queryFn: () => getPage(PAGE_SLUG) }).catch(() => null),
+            context.queryClient.ensureQueryData({ queryKey: ["site"], queryFn: getSite }),
         ])
+        const from = site.labels.printCardFrom ?? "From"
         const block = gallery.blocks.find((b) => b.type === "collection")
         const collectionId = collection ?? (block?.type === "collection" ? block.defaultCollection : undefined)
         if (!collectionId) throw new Error(`Page '${GALLERY_PAGE}' has no collection block`)
@@ -47,7 +51,16 @@ export const Route = createFileRoute('/prints')({
         // Only paintings with a print; the card goes to that print (/prints/<print>).
         const items = current.products
             .filter((product) => product.printPageSlug)
-            .map((product) => ({ ...toListItem(product), slug: product.printPageSlug!, printsAvailable: false, hideStatus: true }))
+            .map((product) => ({
+                ...toListItem(product),
+                slug: product.printPageSlug!,
+                printsAvailable: false,
+                hideStatus: true,
+                // "From $40": its cheapest print.
+                fromPrice: product.printFromCents != null
+                    ? `${from} ${formatPrice(product.printFromCents, (product.printCurrency || site.currency || "CAD").toUpperCase(), site.locale)}`
+                    : undefined,
+            }))
 
         return {
             items,
