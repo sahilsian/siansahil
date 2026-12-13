@@ -58,7 +58,7 @@ export function CoverPicker() {
   return (
     <Card
       title="Cover picture"
-      description="Fills the whole screen at the top of the home page, with a black button in the middle that opens the Prints page. Change the button's words under “Cover picture” below."
+      description="Fills the whole screen just below the introduction on the home page, with a black button in the middle that opens the Prints page. Change the button's words under “Cover picture” below."
     >
       {isLoading ? (
         <Spinner />
@@ -74,7 +74,7 @@ export function CoverPicker() {
               </span>
             </div>
           ) : (
-            <p className="text-sm text-stone-600">No cover picture: the home page starts with your introduction.</p>
+            <p className="text-sm text-stone-600">No cover picture yet.</p>
           )}
           <div className="flex flex-wrap gap-3">
             <input ref={fileInput} type="file" accept="image/*" className="hidden" onChange={(e) => upload(e.target.files)} />

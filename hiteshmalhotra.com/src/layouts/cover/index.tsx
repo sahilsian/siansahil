@@ -3,7 +3,7 @@ import Image from "@/components/image";
 import type {PageCover} from "@/lib/api/types.ts";
 
 /**
- * The home page's cover: one picture filling the whole screen (cropped to fit), with a
+ * The home page's cover, below the intro: one picture filling the whole screen (cropped to fit), with a
  * black button in the middle. The picture and the button's words are set in the dashboard.
  */
 const CoverHero = ({cover}: { cover: PageCover }) => (
