@@ -43,7 +43,7 @@ serves the built app at <http://127.0.0.1:8000/dashboard/> (it looks in
 - **Passwords:** at least 15 characters and can't contain the username; hashed with
   Argon2id. "Generate" makes a random 100-bit password. People change theirs under
   Account; changing or resetting a password signs that account out of other devices.
-- **Sign-in throttling:** 5 wrong passwords for a username, or 30 failures from one
+- **Sign-in throttling:** 3 wrong passwords for a username, or 30 failures from one
   address, block further attempts for 15 minutes.
 - **Sessions:** a random 256-bit token in an `httpOnly`, `Secure`, `SameSite=Strict`,
   `__Host-` cookie. Only its SHA-256 is stored. Sessions end after 14 days, or after

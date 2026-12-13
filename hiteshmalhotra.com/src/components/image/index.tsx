@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { sizedImageUrl } from "@/lib/api/client.ts";
 export interface StrapiImage {
     url: string;
@@ -39,8 +40,16 @@ const Image = ({
 
     const props = toImageProps(image);
     const src = width ? sizedImageUrl(image.url, width) : image.url;
+    const ref = useRef<HTMLImageElement>(null);
+    // A server-rendered picture can fail before the page's scripts are running, and then
+    // onError below never hears of it: check once they are, and fall back to the original.
+    useEffect(() => {
+        const img = ref.current;
+        if (img && width && img.complete && img.naturalWidth === 0) img.src = image.url;
+    }, [image.url, width]);
     return (
         <img
+            ref={ref}
             className={className}
             style={{ objectFit, objectPosition }}
             {...props}

@@ -45,7 +45,7 @@ impl Throttle {
 
 /// Throttles for signing in and changing passwords.
 pub struct AuthThrottles {
-    /// Per username: 5 wrong passwords per 15 minutes.
+    /// Per username: 3 wrong passwords per 15 minutes.
     pub username: Throttle,
     /// Per client address: 30 failed sign-ins (any username) per 15 minutes.
     pub client: Throttle,
@@ -54,7 +54,7 @@ pub struct AuthThrottles {
 impl Default for AuthThrottles {
     fn default() -> Self {
         Self {
-            username: Throttle::new(5, Duration::from_secs(15 * 60)),
+            username: Throttle::new(3, Duration::from_secs(15 * 60)),
             client: Throttle::new(30, Duration::from_secs(15 * 60)),
         }
     }

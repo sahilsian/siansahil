@@ -47,11 +47,23 @@ pub struct SizedQuery {
 }
 
 /// Every photo address on the site's artworks and prints (the only photos resized).
+/// Every photo copies are made of, as (tenant_id, url): artwork and print photos, and the
+/// home page's cover pictures (`cover.images`, or an older single `cover.image`).
+const PHOTOS_SQL: &str = "
+    SELECT tenant_id, img->>'url' AS url
+    FROM documents, jsonb_array_elements(COALESCE(data->'images', '[]'::jsonb)) AS img
+    WHERE doc_type IN ('product', 'print') AND img->>'url' IS NOT NULL
+    UNION
+    SELECT tenant_id, img->>'url' AS url
+    FROM documents, jsonb_array_elements(COALESCE(
+        data->'cover'->'images',
+        CASE WHEN jsonb_typeof(data->'cover'->'image') = 'object' THEN jsonb_build_array(data->'cover'->'image') END,
+        '[]'::jsonb
+    )) AS img
+    WHERE doc_type = 'page' AND key = 'home' AND img->>'url' IS NOT NULL";
+
 async fn site_photos(pool: &PgPool, tenant: &TenantId) -> Result<Vec<String>, sqlx::Error> {
-    let rows: Vec<(String,)> = sqlx::query_as(
-        "SELECT DISTINCT img->>'url' FROM documents, jsonb_array_elements(COALESCE(data->'images', '[]'::jsonb)) AS img
-         WHERE tenant_id = $1 AND doc_type IN ('product', 'print') AND img->>'url' IS NOT NULL",
-    )
+    let rows: Vec<(String,)> = sqlx::query_as(&format!("SELECT DISTINCT url FROM ({PHOTOS_SQL}) AS photos WHERE tenant_id = $1"))
     .bind(tenant.as_ref())
     .fetch_all(pool)
     .await?;
@@ -168,10 +180,7 @@ pub async fn sized(tenant_id: web::Path<String>, query: web::Query<SizedQuery>, 
 /// server starts and then regularly, so visitors find the copies ready (new uploads too).
 /// Returns how many copies were made.
 pub async fn prepare_copies(pool: &PgPool) -> Result<usize, sqlx::Error> {
-    let photos: Vec<(String, String)> = sqlx::query_as(
-        "SELECT DISTINCT tenant_id, img->>'url' FROM documents, jsonb_array_elements(COALESCE(data->'images', '[]'::jsonb)) AS img
-         WHERE doc_type IN ('product', 'print') AND img->>'url' IS NOT NULL",
-    )
+    let photos: Vec<(String, String)> = sqlx::query_as(&format!("SELECT DISTINCT tenant_id, url FROM ({PHOTOS_SQL}) AS photos"))
     .fetch_all(pool)
     .await?;
     let have: Vec<(String, String, i32)> = sqlx::query_as("SELECT tenant_id, source, width FROM media_variants").fetch_all(pool).await?;

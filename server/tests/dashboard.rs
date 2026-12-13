@@ -266,12 +266,13 @@ async fn repeated_wrong_passwords_lock_the_username() {
     let app = spawn_app().await;
     let _boss = superadmin(&app).await;
     let guesser = Browser::new(&app);
-    for _ in 0..5 {
+    // Three tries…
+    for _ in 0..3 {
         let (status, body) = guesser.post("/auth/login", json!({ "username": "boss", "password": "not the password at all" })).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
         assert_eq!(body["error"], "invalid_credentials");
     }
-    // Even the right password is refused while locked.
+    // …then even the right password is refused while locked.
     let (status, _) = guesser.post("/auth/login", json!({ "username": "boss", "password": PASSWORD })).await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
 }
@@ -1608,7 +1609,29 @@ async fn photos_get_smaller_copies_made_once_and_kept() {
     let (kept,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM media_variants").fetch_one(&app.db_pool).await.unwrap();
     assert_eq!(kept, 1);
 
-    // Only the site's own artwork and print photos.
+    // The home page's cover pictures get copies too (a cover picture that isn't on any artwork).
+    let cover_src = format!("{}/cover.jpg", app.stripe_server.uri());
+    Mock::given(method("GET"))
+        .and(path("/cover.jpg"))
+        .respond_with(ResponseTemplate::new(200).insert_header("content-type", "image/jpeg").set_body_bytes({
+            let img = image::RgbImage::from_fn(3000, 2000, |x, _| image::Rgb([(x % 256) as u8, 40, 90]));
+            let mut out = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::Cursor::new(&mut out), 90).encode_image(&img).unwrap();
+            out
+        }))
+        .mount(&app.stripe_server)
+        .await;
+    sqlx::query("UPDATE documents SET data = jsonb_set(data, '{cover}', $1) WHERE tenant_id = 'acme' AND doc_type = 'page' AND key = 'home'")
+        .bind(json!({ "images": [{ "url": cover_src, "width": 3000, "height": 2000 }], "label": "Shop", "to": "/prints" }))
+        .execute(&app.db_pool)
+        .await
+        .unwrap();
+    let cover = sized("acme", cover_src.clone(), 1000).await;
+    assert_eq!(cover.status(), StatusCode::OK, "cover pictures are the site's own photos too");
+    let cover = image::load_from_memory(&cover.bytes().await.unwrap()).unwrap();
+    assert_eq!(cover.width(), 1000);
+
+    // Only the site's own photos.
     assert_eq!(sized("acme", "https://example.com/other.jpg".into(), 400).await.status(), StatusCode::NOT_FOUND);
     assert_eq!(sized("other", src.clone(), 400).await.status(), StatusCode::NOT_FOUND);
 }

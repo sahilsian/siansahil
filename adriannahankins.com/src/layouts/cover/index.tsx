@@ -14,7 +14,8 @@ const coverImages = (cover: PageCover) => cover.images ?? (cover.image ? [cover.
 /**
  * The home page's cover, below the intro: pictures filling the whole screen (cropped to
  * fit) that take turns every 3 seconds, fading from one to the next, with arrows on each
- * side like the print page's, and a black button in the middle. Using an arrow restarts
+ * side like the print page's, and a black button in the middle. The whole cover (any
+ * picture, or the button) is one link to the prints page; only the arrows don't follow it. Using an arrow restarts
  * the 3 seconds; it holds still for visitors who ask for reduced motion. The pictures and
  * the button's words are set in the dashboard.
  */
@@ -43,16 +44,31 @@ const CoverHero = ({cover}: { cover: PageCover }) => {
             className={"relative h-svh w-full overflow-hidden bg-black"}
             aria-roledescription="carousel"
         >
-            {images.map((image, i) => (
-                <div
-                    key={`${i}-${image.url}`}
-                    className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${i === index ? "opacity-100" : "opacity-0"}`}
-                    aria-hidden={i !== index}
-                >
-                    <Image image={image} width={2000} className={"h-full w-full"} objectFit={"cover"} objectPosition={"50% 50%"} />
-                </div>
-            ))}
+            {/* The whole cover is one link to the prints page: pictures and button alike. */}
+            <Link
+                to={cover.to || "/prints"}
+                className={"group absolute inset-0 block cursor-pointer focus-visible:outline-none"}
+                aria-label={cover.label || "Shop my latest print drop"}
+            >
+                {images.map((image, i) => (
+                    <div
+                        key={`${i}-${image.url}`}
+                        className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${i === index ? "opacity-100" : "opacity-0"}`}
+                        aria-hidden
+                    >
+                        <Image image={image} width={2000} className={"h-full w-full"} objectFit={"cover"} objectPosition={"50% 50%"} />
+                    </div>
+                ))}
+                <span className={"absolute inset-0 flex items-center justify-center px-20"}>
+                    <span
+                        className={"rounded-md bg-black px-8 py-4 text-center font-serif text-[1.125rem] text-white shadow-[0_6px_24px_rgba(0,0,0,0.35)] transition-colors duration-200 group-hover:bg-neutral-800 group-focus-visible:outline-2 group-focus-visible:outline-offset-4 group-focus-visible:outline-white"}
+                    >
+                        {cover.label || "Shop my latest print drop"}
+                    </span>
+                </span>
+            </Link>
 
+            {/* The arrows sit above the link, so they step through the pictures instead. */}
             {many && (
                 <>
                     <button type="button" onClick={() => step(-1)} className={`${ARROW_CLASS} left-4 md:left-6`} aria-label={labels.previousImage ?? "Previous image"}>
@@ -63,15 +79,6 @@ const CoverHero = ({cover}: { cover: PageCover }) => {
                     </button>
                 </>
             )}
-
-            <div className={"pointer-events-none absolute inset-0 flex items-center justify-center px-20"}>
-                <Link
-                    to={cover.to || "/prints"}
-                    className={"pointer-events-auto rounded-md bg-black px-8 py-4 text-center font-serif text-[1.125rem] text-white shadow-[0_6px_24px_rgba(0,0,0,0.35)] transition-colors duration-200 hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"}
-                >
-                    {cover.label || "Shop my latest print drop"}
-                </Link>
-            </div>
         </section>
     );
 };

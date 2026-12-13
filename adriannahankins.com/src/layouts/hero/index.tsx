@@ -68,7 +68,7 @@ const HeroLayout = ({variation, image, video, title, description, profile, prima
     }
 
     return (
-        <Screen classOverride={"min-h-screen overflow-hidden"}>
+        <Screen classOverride={"relative min-h-svh overflow-hidden"}>
             <div className={"flex w-full h-full flex-1 "}>
                 <div className={`Hero h-full flex flex-1 ${variation}`}>
                     {/*absolute stack*/}
