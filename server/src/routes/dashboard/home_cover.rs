@@ -1,8 +1,10 @@
-//! The home page's cover: a full-screen picture with one button, chosen in the dashboard.
-//!   PUT /sites/{site}/home-cover  { image: { url, width, height, alternativeText? } | null } → { cover }
+//! The home page's cover: full-screen pictures that take turns (a carousel), with one
+//! button, chosen in the dashboard.
+//!   PUT /sites/{site}/home-cover  { images: [{ url, width, height, alternativeText? }] } → { cover }
+//!   (an empty list removes the cover)
 //!
-//! Stored on the home page document as `cover: { image, label, to }`. The button's words
-//! (`label`, default "Shop my latest print drop") and the picture's description can then be
+//! Stored on the home page document as `cover: { images, label, to }`. The button's words
+//! (`label`, default "Shop my latest print drop") and the pictures' descriptions can then be
 //! reworded like any other text on the Home page; `to` (where the button goes) is fixed.
 
 use actix_web::{web, HttpResponse};
@@ -19,11 +21,13 @@ pub const DEFAULT_LABEL: &str = "Shop my latest print drop";
 /// Where the button goes: the prints page.
 pub const COVER_LINK: &str = "/prints";
 const HOME: &str = "home";
+/// Most pictures the cover can take turns showing.
+pub const MAX_COVER_IMAGES: usize = 20;
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CoverRequest {
-    image: Option<ImageInput>,
+    images: Vec<ImageInput>,
 }
 
 #[tracing::instrument(name = "Set home cover", skip(user, site, body, pool, config), fields(user = %user.username, site = %site))]
@@ -48,21 +52,26 @@ pub async fn put(
         return Err(ApiError::NotFound("page", HOME.into()));
     };
 
-    match &body.image {
-        Some(input) => {
-            let picture = image(input, &config.api_base_url).map_err(|e| ApiError::BadRequest(e.replace("One of the images", "The picture")))?;
-            // Keep the button's words if they were already reworded.
-            let label = page["cover"]["label"].as_str().filter(|l| !l.trim().is_empty()).unwrap_or(DEFAULT_LABEL).to_string();
-            page["cover"] = json!({ "image": picture, "label": label, "to": COVER_LINK });
+    if body.images.len() > MAX_COVER_IMAGES {
+        return Err(ApiError::BadRequest(format!("The cover can show at most {MAX_COVER_IMAGES} pictures.")));
+    }
+    let pictures = body
+        .images
+        .iter()
+        .map(|input| image(input, &config.api_base_url))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(ApiError::BadRequest)?;
+    if pictures.is_empty() {
+        if let Some(fields) = page.as_object_mut() {
+            fields.remove("cover");
         }
-        None => {
-            if let Some(fields) = page.as_object_mut() {
-                fields.remove("cover");
-            }
-        }
+    } else {
+        // Keep the button's words if they were already reworded.
+        let label = page["cover"]["label"].as_str().filter(|l| !l.trim().is_empty()).unwrap_or(DEFAULT_LABEL).to_string();
+        page["cover"] = json!({ "images": pictures, "label": label, "to": COVER_LINK });
     }
     upsert_document(&mut *tx, &tenant, DocType::Page, HOME, &page).await?;
     tx.commit().await?;
-    tracing::info!(set = body.image.is_some(), "Home cover saved");
+    tracing::info!(pictures = body.images.len(), "Home cover saved");
     Ok(HttpResponse::Ok().json(json!({ "cover": page.get("cover").cloned().unwrap_or(Value::Null) })))
 }

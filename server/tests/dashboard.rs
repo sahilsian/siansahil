@@ -1682,18 +1682,22 @@ async fn photo_copies_are_prepared_ahead_of_time() {
 }
 
 #[actix_web::test]
-async fn the_home_page_cover_picture_is_set_reworded_and_removed() {
+async fn the_home_page_cover_pictures_are_set_reworded_and_removed() {
     let app = spawn_app().await;
     seed_sites(&app).await;
     let boss = superadmin(&app).await;
     let artist = editor(&app, &boss).await;
     let home = || async { reqwest::get(format!("{}/api/v1/content/acme/pages/home", app.address)).await.unwrap().json::<Value>().await.unwrap() };
 
-    let picture = json!({ "url": "/cover.jpg", "width": 3000, "height": 2000, "alternativeText": "Mountains" });
-    let (status, body) = artist.put("/sites/acme/home-cover", json!({ "image": picture })).await;
+    let pictures = json!([
+        { "url": "/cover.jpg", "width": 3000, "height": 2000, "alternativeText": "Mountains" },
+        { "url": "/second.jpg", "width": 2000, "height": 3000 }
+    ]);
+    let (status, body) = artist.put("/sites/acme/home-cover", json!({ "images": pictures })).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let page = home().await;
-    assert_eq!(page["cover"]["image"]["url"], "/cover.jpg");
+    assert_eq!(page["cover"]["images"][0]["url"], "/cover.jpg");
+    assert_eq!(page["cover"]["images"][1]["url"], "/second.jpg", "in the order given");
     assert_eq!(page["cover"]["label"], "Shop my latest print drop");
     assert_eq!(page["cover"]["to"], "/prints");
     assert_eq!(page["blocks"][0]["title"], "Hello", "the rest of the page is untouched");
@@ -1711,18 +1715,21 @@ async fn the_home_page_cover_picture_is_set_reworded_and_removed() {
     let version = saved["version"].as_i64().unwrap();
     assert_eq!(artist.put("/sites/acme/documents/page/home", json!({ "data": moved, "baseVersion": version })).await.0, StatusCode::BAD_REQUEST);
     let other = json!({ "url": "/other.jpg", "width": 10, "height": 10 });
-    assert_eq!(artist.put("/sites/acme/home-cover", json!({ "image": other })).await.0, StatusCode::OK);
+    assert_eq!(artist.put("/sites/acme/home-cover", json!({ "images": [other] })).await.0, StatusCode::OK);
     let page = home().await;
-    assert_eq!(page["cover"]["image"]["url"], "/other.jpg");
+    assert_eq!(page["cover"]["images"].as_array().unwrap().len(), 1);
+    assert_eq!(page["cover"]["images"][0]["url"], "/other.jpg");
     assert_eq!(page["cover"]["label"], "See the new prints");
 
     // Unsafe addresses are refused; another site's home page is off limits.
     let bad = json!({ "url": "javascript:alert(1)", "width": 10, "height": 10 });
-    assert_eq!(artist.put("/sites/acme/home-cover", json!({ "image": bad })).await.0, StatusCode::BAD_REQUEST);
-    assert_eq!(artist.put("/sites/other/home-cover", json!({ "image": other })).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(artist.put("/sites/acme/home-cover", json!({ "images": [other, bad] })).await.0, StatusCode::BAD_REQUEST);
+    let too_many = json!({ "images": vec![other.clone(); 21] });
+    assert_eq!(artist.put("/sites/acme/home-cover", too_many).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(artist.put("/sites/other/home-cover", json!({ "images": [other] })).await.0, StatusCode::FORBIDDEN);
 
     // Removed: the home page is as before.
-    assert_eq!(artist.put("/sites/acme/home-cover", json!({ "image": null })).await.0, StatusCode::OK);
+    assert_eq!(artist.put("/sites/acme/home-cover", json!({ "images": [] })).await.0, StatusCode::OK);
     assert!(home().await.get("cover").is_none());
 }
 

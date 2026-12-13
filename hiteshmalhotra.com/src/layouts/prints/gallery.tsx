@@ -7,13 +7,13 @@ import "yet-another-react-lightbox/plugins/counter.css";
 import Image, {type StrapiImage} from "@/components/image";
 import {useSite} from "@/contexts/site/siteContext.tsx";
 
-const ARROW_CLASS =
+export const ARROW_CLASS =
     "absolute top-1/2 -translate-y-1/2 z-10 flex size-12 items-center justify-center rounded-full " +
     "bg-[color:var(--color-text)] text-[color:var(--color-surface)] shadow-[0_2px_8px_rgba(0,0,0,0.3)] transition-opacity cursor-pointer " +
     "hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 " +
     "disabled:cursor-default disabled:opacity-40 disabled:hover:opacity-40"
 
-const Chevron = ({direction}: {direction: "left" | "right"}) => (
+export const Chevron = ({direction}: {direction: "left" | "right"}) => (
     <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2.25" aria-hidden>
         <path d={direction === "left" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} strokeLinecap="round" strokeLinejoin="round" />
     </svg>

@@ -322,9 +322,11 @@ export interface CollectionDoc extends CollectionSummary {
     products: ProductSummary[];
 }
 
-/** The home page's full-screen cover: a picture and one button (set in the dashboard). */
+/** The home page's full-screen cover: pictures that take turns, and one button (set in the dashboard). */
 export interface PageCover {
-    image: Image;
+    images?: Image[];
+    /** Older covers: a single picture. */
+    image?: Image;
     label: string;
     to: string;
 }

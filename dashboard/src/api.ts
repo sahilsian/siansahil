@@ -443,10 +443,16 @@ export const api = {
     request<void>("PUT", `${site(siteId)}/orders/${encodeURIComponent(id)}`, { shipped }),
   updateOrder: (siteId: string, id: string, details: OrderDetails) =>
     request<void>("PUT", `${site(siteId)}/orders/${encodeURIComponent(id)}`, { details }),
-  /** The home page cover picture (null removes it). */
-  setHomeCover: (siteId: string, image: Image | null) =>
+  /** The home page cover pictures, in order (an empty list removes the cover). */
+  setHomeCover: (siteId: string, images: Image[]) =>
     request<{ cover: unknown }>("PUT", `${site(siteId)}/home-cover`, {
-      image: image && { url: image.url, width: image.width, height: image.height, alternativeText: image.alternativeText, name: image.name },
+      images: images.map((image) => ({
+        url: image.url,
+        width: image.width,
+        height: image.height,
+        alternativeText: image.alternativeText,
+        name: image.name,
+      })),
     }),
   drops: (siteId: string) => request<{ drops: Drop[] }>("GET", `${site(siteId)}/drops`),
   saveDrop: (siteId: string, slug: string, drop: { title: string; description: string; artworks: string[] }) =>

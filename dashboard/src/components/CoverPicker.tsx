@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ImagePlus, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, ImagePlus, Trash2, X } from "lucide-react";
 import { api, type Image } from "../api";
 import { useSite } from "../session";
 import { prepareImage, previewUrl } from "../lib/images";
@@ -9,9 +9,17 @@ import { useToast } from "./Toast";
 import { Alert, Button, Card, Spinner, errorMessage } from "./ui";
 
 /**
- * The home page's cover: a full-screen picture with a black button in the middle
- * ("Shop my latest print drop", which opens the Prints page). Saved as soon as it's picked.
+ * The home page's cover: full-screen pictures that take turns every 3 seconds, with a black
+ * button in the middle ("Shop my latest print drop", which opens the Prints page). Every
+ * change (add, reorder, remove) is saved straight away.
  */
+function move<T>(list: T[], from: number, to: number): T[] {
+  const next = [...list];
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item);
+  return next;
+}
+
 export function CoverPicker() {
   const { site } = useSite();
   const toast = useToast();
@@ -20,18 +28,19 @@ export function CoverPicker() {
   const { data, isLoading, error } = useQuery({ queryKey, queryFn: () => api.document(site.id, "page", "home") });
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  const cover = (data?.data as { cover?: { image: Image; label: string } } | undefined)?.cover;
+  const cover = (data?.data as { cover?: { images?: Image[]; image?: Image; label: string } } | undefined)?.cover;
+  const images = cover?.images ?? (cover?.image ? [cover.image] : []);
 
-  const save = async (image: Image | null) => {
+  const save = async (next: Image[], done?: string) => {
     setBusy(true);
     try {
-      await api.setHomeCover(site.id, image);
+      await api.setHomeCover(site.id, next);
       // The page's text editor below holds the page too: reload both.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey }),
         queryClient.invalidateQueries({ queryKey: ["text-editor", site.id] }),
       ]);
-      toast.success(image ? "Cover picture saved. It appears on the website within about a minute." : "Cover picture removed.");
+      toast.success(done ?? "Saved. It appears on the website within about a minute.");
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -40,13 +49,15 @@ export function CoverPicker() {
   };
 
   const upload = async (files: FileList | null) => {
-    const file = files?.[0];
-    if (!file) return;
+    if (!files?.length) return;
     setBusy(true);
     try {
-      const { blob, name } = await prepareImage(file);
-      const uploaded = await api.uploadImage(site.id, blob, name);
-      await save({ ...uploaded, alternativeText: cover?.image.alternativeText });
+      const added: Image[] = [];
+      for (const file of Array.from(files)) {
+        const { blob, name } = await prepareImage(file);
+        added.push(await api.uploadImage(site.id, blob, name));
+      }
+      await save([...images, ...added], `Added ${added.length} picture${added.length === 1 ? "" : "s"}.`);
     } catch (e) {
       toast.error(errorMessage(e));
       setBusy(false);
@@ -57,8 +68,8 @@ export function CoverPicker() {
 
   return (
     <Card
-      title="Cover picture"
-      description="Fills the whole screen just below the introduction on the home page, with a black button in the middle that opens the Prints page. Change the button's words under “Cover picture” below."
+      title="Cover pictures"
+      description="Fill the whole screen just below the introduction on the home page, changing every 3 seconds (visitors can also use the arrows), with a black button in the middle that opens the Prints page. They show in this order. Change the button's words under “Cover picture” below."
     >
       {isLoading ? (
         <Spinner />
@@ -66,30 +77,76 @@ export function CoverPicker() {
         <Alert>{errorMessage(error)}</Alert>
       ) : (
         <>
-          {cover ? (
-            <div className="relative aspect-video w-full max-w-xl overflow-hidden rounded-lg bg-stone-900">
-              <img src={previewUrl(cover.image.url, site.url)} alt={cover.image.alternativeText ?? ""} className="h-full w-full object-cover" />
-              <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-md bg-black px-4 py-2 text-sm text-white">
-                {cover.label}
-              </span>
-            </div>
+          {images.length ? (
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {images.map((image, i) => (
+                <li key={`${i}-${image.url}`} className="space-y-2">
+                  <div className="relative aspect-video overflow-hidden rounded-lg bg-stone-900">
+                    <img src={previewUrl(image.url, site.url)} alt={image.alternativeText ?? ""} className="h-full w-full object-cover" />
+                    <span className="absolute left-2 top-2 rounded bg-black/70 px-1.5 text-xs text-white">{i + 1}</span>
+                  </div>
+                  <div className="flex justify-between gap-1">
+                    <div className="flex gap-1">
+                      <Button
+                        variant="ghost"
+                        title="Move earlier"
+                        aria-label={`Move picture ${i + 1} earlier`}
+                        disabled={busy || i === 0}
+                        onClick={() => save(move(images, i, i - 1), "Order saved.")}
+                      >
+                        <ArrowLeft size={16} />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        title="Move later"
+                        aria-label={`Move picture ${i + 1} later`}
+                        disabled={busy || i === images.length - 1}
+                        onClick={() => save(move(images, i, i + 1), "Order saved.")}
+                      >
+                        <ArrowRight size={16} />
+                      </Button>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      title="Remove"
+                      aria-label={`Remove picture ${i + 1}`}
+                      disabled={busy}
+                      onClick={() =>
+                        save(
+                          images.filter((_, n) => n !== i),
+                          "Picture removed.",
+                        )
+                      }
+                    >
+                      <X size={16} />
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
           ) : (
-            <p className="text-sm text-stone-600">No cover picture yet.</p>
+            <p className="text-sm text-stone-600">No cover pictures yet.</p>
           )}
           <div className="flex flex-wrap gap-3">
-            <input ref={fileInput} type="file" accept="image/*" className="hidden" onChange={(e) => upload(e.target.files)} />
+            <input ref={fileInput} type="file" accept="image/*" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
             <Button variant="secondary" busy={busy} onClick={() => fileInput.current?.click()}>
               <ImagePlus size={18} /> Upload new
             </Button>
             <ImageLibraryButton
               siteId={site.id}
               siteUrl={site.url}
-              current={cover ? [cover.image] : []}
-              onPick={(picked) => picked[0] && save({ ...picked[0], alternativeText: picked[0].alternativeText ?? cover?.image.alternativeText })}
+              current={images}
+              onPick={(picked) =>
+                picked.length && save([...images, ...picked], `Added ${picked.length} picture${picked.length === 1 ? "" : "s"}.`)
+              }
             />
-            {cover && (
-              <Button variant="ghost" disabled={busy} onClick={() => window.confirm("Remove the cover picture from the home page?") && save(null)}>
-                <Trash2 size={16} /> Remove
+            {images.length > 0 && (
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() => window.confirm("Remove all the cover pictures from the home page?") && save([], "Cover removed.")}
+              >
+                <Trash2 size={16} /> Remove all
               </Button>
             )}
           </div>

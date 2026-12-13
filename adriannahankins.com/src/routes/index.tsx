@@ -42,7 +42,7 @@ function HomePage() {
         <div>
             <BlockRenderer blocks={blocks} />
             {/* The cover picture, when one is set in the dashboard: the screen after the intro. */}
-            {page.cover?.image && <CoverHero cover={page.cover} />}
+            {page.cover && <CoverHero cover={page.cover} />}
             {rest.length > 0 && (
                 <div className={"px-6 lg:px-22 pb-22"}>
                     <PageBlocks blocks={rest} colHeight={"screen"} />
