@@ -20,12 +20,9 @@
       "title": "Sahil Sian",
       "description": "I am an artist, painter and software engineer. I like drawing, systems, architecture and art.",
       "primary": {
-        "label": "Gallery",
+        "label": "Prints",
         "variant": "primary",
-        "to": "/products",
-        "search": {
-          "collection": "gallery"
-        }
+        "to": "/prints"
       },
       "secondary": {
         "label": "Contact",
