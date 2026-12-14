@@ -136,9 +136,9 @@ export interface StoreItem {
 
 export interface ArtworkStore {
   currency: string;
-  /** Visitors can inquire about the original (it has no price). */
+  /** The original is offered: by inquiry, or bought online when `original` is active. */
   originalAvailable?: boolean;
-  /** Only on artworks priced before the original became inquiry-only. */
+  /** The original's Stripe product and price, when it's sold online (`active`). */
   original: StoreItem | null;
   prints: (StoreItem & { sizeId: string; label: string })[];
 }
@@ -416,9 +416,11 @@ export const api = {
     originalSizeRate?: number,
     originalSizePrints?: boolean,
   ) => request<StoreSettings>("PUT", `${site(siteId)}/store`, { printSizes, originalSizeRate, originalSizePrints }),
-  setOriginalAvailable: (siteId: string, slug: string, originalAvailable: boolean) =>
+  /** Offer the original: by inquiry, or (with a price) bought online through Stripe. */
+  setOriginalAvailable: (siteId: string, slug: string, originalAvailable: boolean, originalPriceCents?: number) =>
     request<{ store: ArtworkStore }>("PUT", `${site(siteId)}/artworks/${encodeURIComponent(slug)}/store`, {
       originalAvailable,
+      originalPriceCents,
     }),
 
   prints: (siteId: string) => request<PrintList>("GET", `${site(siteId)}/prints`),

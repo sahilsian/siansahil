@@ -75,6 +75,20 @@ export async function startPrintCheckout(slug: string, quantity: number): Promis
     return body.url;
 }
 
+/** Start a Stripe checkout for an original painting. Resolves to the checkout page's url. */
+export async function startOriginalCheckout(slug: string): Promise<string> {
+    const { baseUrl, tenantId } = config();
+    const response = await fetch(
+        `${baseUrl}/api/v1/checkout/${encodeURIComponent(tenantId)}/originals/${encodeURIComponent(slug)}`,
+        { method: "POST", headers: { Accept: "application/json" } },
+    );
+    const body = (await response.json().catch(() => ({}))) as { url?: string; message?: string };
+    if (!response.ok || !body.url) {
+        throw new Error(body.message ?? `Checkout failed (${response.status})`);
+    }
+    return body.url;
+}
+
 /** The order confirmation for a finished checkout (`?session_id=` on the thank-you page). */
 export async function getOrderConfirmation(sessionId: string): Promise<OrderConfirmation> {
     const { baseUrl, tenantId } = config();

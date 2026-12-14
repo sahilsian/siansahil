@@ -1,5 +1,7 @@
 //! Public checkout, called from a website's print page (the Purchase button):
 //!   POST /api/v1/checkout/{tenantId}/prints/{slug}   { "quantity": 2 }  →  { "url": "https://checkout.stripe.com/..." }
+//! and from an artwork page (Buy original):
+//!   POST /api/v1/checkout/{tenantId}/originals/{slug}                     →  { "url": "https://checkout.stripe.com/..." }
 //! and its thank-you page:
 //!   GET  /api/v1/checkout/{tenantId}/sessions/{sessionId}  →  the order confirmation
 //!
@@ -8,7 +10,8 @@
 //! finds the print from the session's `metadata.print` and the copies from `metadata.quantity`.
 //!
 //! Limited editions: the copies are held (`print_reservations`) before the checkout opens,
-//! one buyer at a time per print, so the last copies can't be sold twice. Stripe closes an
+//! one buyer at a time per print, so the last copies can't be sold twice. An original is
+//! held the same way (one of one, under `original:{slug}`), so it can't be sold twice. Stripe closes an
 //! unpaid checkout after 30 minutes, and its hold ends then (or once it's paid).
 
 use actix_web::{web, HttpResponse};
@@ -20,6 +23,7 @@ use crate::dashboard::orders::{copies_held, copies_sold, release_hold, NewOrder}
 use crate::dashboard::prints::{
     is_limited, is_live, max_quantity, public_print, shipping_countries, shipping_option, shipping_rate_ids, success_url, PrintStripe,
 };
+use crate::dashboard::store::ProductStore;
 use crate::dashboard::stripe::{CheckoutBranding, NewCheckout, Stripe, StripeAccount};
 use crate::routes::dashboard::store::currency_of;
 use crate::routes::error::ApiError;
@@ -60,7 +64,8 @@ pub async fn print_checkout(
         None
     };
     let hold_id = hold.map(|id| id.to_string());
-    let result = open_checkout(&pool, &tenant, &slug, &account, &price_id, body.quantity, hold_id.as_deref()).await;
+    let item = CheckoutItem { kind: "print", slug: slug.as_ref(), back_path: format!("/prints/{}", slug.as_ref()) };
+    let result = open_checkout(&pool, &tenant, &item, &account, &price_id, body.quantity, hold_id.as_deref()).await;
     if result.is_err() {
         // No checkout opened: let the copies go straight away.
         if let Some(id) = &hold_id {
@@ -125,18 +130,98 @@ async fn hold_copies(pool: &PgPool, tenant: &TenantId, slug: &str, print: &Value
     Ok(id)
 }
 
-/// The Stripe checkout page for `quantity` copies; `hold` rides along in its metadata so the
-/// webhook can end the hold when it's paid or expires.
+/// What a checkout sells: a print or an original (its metadata key, `print` or `original`),
+/// and the site page to go back to if the buyer cancels.
+struct CheckoutItem<'a> {
+    kind: &'static str,
+    slug: &'a str,
+    back_path: String,
+}
+
+/// Reservations for originals share the prints' table, keyed apart from any print.
+pub fn original_key(slug: &str) -> String {
+    format!("original:{slug}")
+}
+
+/// POST /api/v1/checkout/{tenantId}/originals/{slug} → { url }: buy the original painting.
+/// Only when it's offered online (a price in the dashboard) and not sold or in someone
+/// else's checkout.
+#[tracing::instrument(name = "Original checkout", skip(pool, stripe))]
+pub async fn original_checkout(
+    path: web::Path<(String, String)>,
+    pool: web::Data<PgPool>,
+    stripe: web::Data<Stripe>,
+) -> Result<HttpResponse, ApiError> {
+    let tenant = TenantId::parse(&path.0).map_err(ApiError::BadRequest)?;
+    let slug = DocumentKey::parse(&path.1).map_err(ApiError::BadRequest)?;
+    let product = match get_document(&pool, &tenant, DocType::Product, slug.as_ref()).await? {
+        DocumentLookup::Found(product) => product,
+        DocumentLookup::TenantNotFound => return Err(ApiError::TenantNotFound),
+        DocumentLookup::DocumentNotFound => return Err(ApiError::NotFound("artwork", slug.as_ref().into())),
+    };
+    let unavailable = || ApiError::Conflict("This painting can't be bought online right now.".into());
+    if product["availability"]["status"] == "sold" {
+        return Err(ApiError::Conflict("Sorry, this painting has been sold.".into()));
+    }
+    let store = ProductStore::from_product(&product);
+    let item = store.original.filter(|o| o.active && store.original_available).ok_or_else(unavailable)?;
+    let account = stripe.account(&tenant).filter(|a| !a.is_offline()).ok_or_else(unavailable)?;
+    if account.is_stale_id(&item.stripe_price_id) {
+        return Err(unavailable());
+    }
+
+    let hold = hold_original(&pool, &tenant, slug.as_ref()).await?.to_string();
+    let checkout = CheckoutItem { kind: "original", slug: slug.as_ref(), back_path: format!("/products/{}", slug.as_ref()) };
+    let result = open_checkout(&pool, &tenant, &checkout, &account, &item.stripe_price_id, 1, Some(&hold)).await;
+    if result.is_err() {
+        release_hold(pool.get_ref(), &tenant, &hold).await?;
+    }
+    let url = result?;
+    tracing::info!("Original checkout started");
+    Ok(HttpResponse::Ok().json(json!({ "url": url })))
+}
+
+/// Hold the original for one buyer's checkout: refused if it's already held. (Sold is the
+/// artwork's own status, checked before; offering it again from the dashboard clears it.)
+async fn hold_original(pool: &PgPool, tenant: &TenantId, slug: &str) -> Result<uuid::Uuid, ApiError> {
+    let key = original_key(slug);
+    let mut tx = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("print-copies/{}/{key}", tenant.as_ref()))
+        .execute(&mut *tx)
+        .await?;
+    if copies_held(&mut *tx, tenant, &key).await? > 0 {
+        return Err(ApiError::Conflict(
+            "Someone is buying this painting right now. If they don't finish, it's available again within 30 minutes.".into(),
+        ));
+    }
+    let id = uuid::Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO print_reservations (id, tenant_id, print_slug, quantity, expires_at)
+         VALUES ($1, $2, $3, 1, now() + make_interval(mins => $4))",
+    )
+    .bind(id)
+    .bind(tenant.as_ref())
+    .bind(&key)
+    .bind(HOLD_MINUTES as i32)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(id)
+}
+
+/// The Stripe checkout page for `quantity` of an item; `hold` rides along in its metadata so
+/// the webhook can end the hold when it's paid or expires.
 async fn open_checkout(
     pool: &PgPool,
     tenant: &TenantId,
-    slug: &DocumentKey,
+    item: &CheckoutItem<'_>,
     account: &StripeAccount<'_>,
     price_id: &str,
     quantity: u32,
     hold: Option<&str>,
 ) -> Result<String, ApiError> {
-    let unavailable = || ApiError::Conflict("This print can't be bought online right now.".into());
+    let unavailable = || ApiError::Conflict("This can't be bought online right now.".into());
 
     let site = match get_document(pool, tenant, DocType::Site, SITE_KEY).await? {
         DocumentLookup::Found(site) => site,
@@ -145,14 +230,14 @@ async fn open_checkout(
     // Back to the site afterwards (or the local one, in development).
     let base = account.return_base_url(&site).ok_or_else(unavailable)?;
     let success = success_url(&base);
-    let cancel = format!("{base}/prints/{}", slug.as_ref());
+    let cancel = format!("{base}{}", item.back_path);
     let currency = currency_of(&site);
     // Every shipping option the site offers (e.g. shipping, hand delivery, pickup).
     let shipping: Vec<String> =
         shipping_rate_ids(&site, &currency).into_iter().filter(|id| !account.is_stale_id(id)).collect();
     let countries = shipping_countries(&site);
     let branding = checkout_branding(&site);
-    let mut metadata = vec![("tenant", tenant.as_ref()), ("print", slug.as_ref())];
+    let mut metadata = vec![("tenant", tenant.as_ref()), (item.kind, item.slug)];
     if let Some(hold) = hold {
         metadata.push(("reservation", hold));
     }
@@ -223,8 +308,22 @@ pub async fn order_confirmation(
             print = row.map(|(doc,)| doc);
         }
     }
-    let item = match &print {
-        Some(doc) => {
+    // An original painting bought from its artwork page.
+    let original = match session["metadata"]["original"].as_str() {
+        Some(slug) => match get_document(&pool, &tenant, DocType::Product, slug).await? {
+            DocumentLookup::Found(doc) => Some(doc),
+            _ => None,
+        },
+        None => None,
+    };
+    let item = match (&print, &original) {
+        (_, Some(product)) => json!({
+            "slug": product["slug"],
+            "name": original_name(product),
+            "image": product["images"].get(0).cloned().unwrap_or(Value::Null),
+            "original": true,
+        }),
+        (Some(doc), _) => {
             let painting = match get_document(&pool, &tenant, DocType::Product, doc["painting"].as_str().unwrap_or_default()).await? {
                 DocumentLookup::Found(p) => p,
                 _ => Value::Null,
@@ -233,7 +332,7 @@ pub async fn order_confirmation(
             let image = public["images"].get(0).cloned().filter(|i| i.is_object()).unwrap_or_else(|| public["artwork"]["image"].clone());
             json!({ "slug": public["slug"], "name": public["name"], "image": image })
         }
-        None => Value::Null,
+        (None, None) => Value::Null,
     };
 
     let order = NewOrder::from_session(&session, None, String::new()).ok_or_else(not_found)?;
@@ -269,6 +368,11 @@ pub async fn order_confirmation(
         "created": session["created"].as_i64(),
     });
     Ok(HttpResponse::Ok().insert_header((actix_web::http::header::CACHE_CONTROL, "no-store")).json(body))
+}
+
+/// "Mount Pleasant (original painting)"
+pub fn original_name(product: &Value) -> String {
+    format!("{} (original painting)", product["title"].as_str().unwrap_or("Painting"))
 }
 
 /// Stripe's checkout page dressed like the site: its paper background, its text colour on

@@ -101,9 +101,12 @@ pub async fn save_settings(
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ListRequest {
-    /// Visitors can inquire about the original (it has no price).
+    /// The original is offered: by inquiry, or (with `original_price_cents`) bought online.
     #[serde(default)]
     original_available: bool,
+    /// Sell the original online at this price (a Stripe product). Omit for inquiry only.
+    #[serde(default)]
+    original_price_cents: Option<i64>,
     /// Which of the site's print sizes to sell.
     #[serde(default)]
     print_size_ids: Vec<String>,
@@ -126,6 +129,7 @@ async fn apply(
     tenant: &TenantId,
     slug: &DocumentKey,
     original_available: bool,
+    original_price_cents: Option<i64>,
     print_size_ids: &[String],
     // false when taking everything off sale (nothing is wanted, not even the original-size print)
     selling: bool,
@@ -156,20 +160,31 @@ async fn apply(
     let title = product["title"].as_str().unwrap_or(slug.as_ref()).to_string();
     let image = main_image(&product, &site_doc);
     let info = ArtworkInfo { tenant: tenant.as_ref(), slug: slug.as_ref(), title: &title, image: image.as_deref() };
-    // The original is never a Stripe product (inquiry only), so a priced original from
-    // before is archived. Stripe is only needed when there are prints to create or
-    // something already in Stripe to change.
-    let wanted = Wanted { original_price_cents: None, prints: &wanted_prints };
+    // The original is a Stripe product only when it's sold online (it has a price);
+    // otherwise (inquiry only, or off sale) any Stripe product it has is archived. Stripe
+    // is only needed when there's something to create or something already in Stripe to change.
+    let original_price = match original_price_cents {
+        Some(cents) => Some(store::validate_price("The original's price", cents).map_err(ApiError::BadRequest)?),
+        None => None,
+    }
+    .filter(|_| selling && original_available);
+    let wanted = Wanted { original_price_cents: original_price, prints: &wanted_prints };
     let current = ProductStore::from_product(&product);
-    let (mut synced, outcome) = if !wanted_prints.is_empty() || current.has_stripe_items() {
+    let (mut synced, outcome) = if !wanted_prints.is_empty() || original_price.is_some() || current.has_stripe_items() {
         let account = stripe.account(tenant).ok_or_else(|| {
-            ApiError::BadRequest("Stripe isn't set up for this site yet, so prints can't be sold. Ask your website administrator to connect it.".into())
+            ApiError::BadRequest("Stripe isn't set up for this site yet, so nothing can be sold online. Ask your website administrator to connect it.".into())
         })?;
         store::sync(&account, current, &wanted, &currency_of(&site_doc), &info).await
     } else {
         (ProductStore { currency: currency_of(&site_doc), ..current }, Ok(()))
     };
     synced.original_available = selling && original_available;
+    // Offered for sale again after selling: it's no longer shown as sold.
+    if original_price.is_some() && product["availability"]["status"] == "sold" {
+        if let Some(fields) = product.as_object_mut() {
+            fields.remove("availability");
+        }
+    }
 
     // Save what happened in Stripe even if a later step failed, so nothing is orphaned.
     product["store"] = serde_json::to_value(&synced).expect("store serializes");
@@ -183,7 +198,7 @@ async fn apply(
     Ok(synced)
 }
 
-/// PUT /sites/{site}/artworks/{slug}/store { originalPriceCents, printSizeIds } → { store }
+/// PUT /sites/{site}/artworks/{slug}/store { originalAvailable, originalPriceCents?, printSizeIds } → { store }
 /// "Add to store" / "Update store": creates or updates the Stripe products.
 #[tracing::instrument(name = "List artwork in store", skip(user, path, body, pool, stripe), fields(user = %user.username, site = %path.0, slug = %path.1))]
 pub async fn list(
@@ -196,7 +211,7 @@ pub async fn list(
     let (site, slug) = path.into_inner();
     let tenant = site_for(&user, &site)?;
     let slug = DocumentKey::parse(&slug).map_err(ApiError::BadRequest)?;
-    let synced = apply(&pool, &stripe, &tenant, &slug, body.original_available, &body.print_size_ids, true).await?;
+    let synced = apply(&pool, &stripe, &tenant, &slug, body.original_available, body.original_price_cents, &body.print_size_ids, true).await?;
     tracing::info!("Artwork listed in store");
     Ok(HttpResponse::Ok().json(json!({ "store": synced })))
 }
@@ -213,7 +228,7 @@ pub async fn unlist(
     let (site, slug) = path.into_inner();
     let tenant = site_for(&user, &site)?;
     let slug = DocumentKey::parse(&slug).map_err(ApiError::BadRequest)?;
-    let synced = apply(&pool, &stripe, &tenant, &slug, false, &[], false).await?;
+    let synced = apply(&pool, &stripe, &tenant, &slug, false, None, &[], false).await?;
     tracing::info!("Artwork removed from store");
     Ok(HttpResponse::Ok().json(json!({ "store": synced })))
 }

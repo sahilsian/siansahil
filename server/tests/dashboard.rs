@@ -1788,3 +1788,81 @@ async fn the_prints_page_opens_each_paintings_print_even_before_it_goes_on_sale(
     assert_eq!(card["printPageSlug"], "old-big");
     assert_eq!(card["printFromCents"], 4000, "the lowest price, even if that print isn't on sale yet");
 }
+
+#[actix_web::test]
+async fn an_original_can_be_bought_online_once_and_is_then_sold() {
+    let app = spawn_app().await;
+    seed_shop(&app).await;
+    mount_fake_stripe(&app).await;
+    let boss = superadmin(&app).await;
+    let artist = editor(&app, &boss).await;
+    let buy = || async {
+        let response = reqwest::Client::new()
+            .post(format!("{}/api/v1/checkout/acme/originals/old", app.address))
+            .send()
+            .await
+            .unwrap();
+        let status = response.status();
+        (status, response.json::<Value>().await.unwrap_or(Value::Null))
+    };
+    let product = || async { reqwest::get(format!("{}/api/v1/content/acme/products/old", app.address)).await.unwrap().json::<Value>().await.unwrap() };
+
+    // Inquiry only: not for sale online.
+    let (status, _) = artist.put("/sites/acme/artworks/old/store", json!({ "originalAvailable": true })).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(buy().await.0, StatusCode::CONFLICT);
+
+    // With a price: a Stripe product, and the website can sell it.
+    let bad = json!({ "originalAvailable": true, "originalPriceCents": 10 });
+    assert_eq!(artist.put("/sites/acme/artworks/old/store", bad).await.0, StatusCode::BAD_REQUEST);
+    let (status, body) = artist.put("/sites/acme/artworks/old/store", json!({ "originalAvailable": true, "originalPriceCents": 250000 })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let page = product().await;
+    assert_eq!(page["store"]["originalAvailable"], true);
+    assert_eq!(page["store"]["original"]["priceCents"], 250000);
+    assert_eq!(page["store"]["original"]["active"], true);
+
+    let (status, body) = buy().await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let session = stripe_calls(&app).await.into_iter().filter(|(p, _)| p == "/v1/checkout/sessions").last().unwrap().1;
+    for expected in ["metadata%5Boriginal%5D=old", "line_items%5B0%5D%5Bquantity%5D=1", "cancel_url=https%3A%2F%2Facme.test%2Fproducts%2Fold"] {
+        assert!(session.contains(expected), "{expected} missing from {session}");
+    }
+    assert!(!session.contains("metadata%5Bprint%5D"), "{session}");
+    let hold = session.split("metadata%5Breservation%5D=").nth(1).unwrap().split('&').next().unwrap().to_string();
+
+    // Held for that buyer: nobody else can start a checkout meanwhile.
+    let (status, body) = buy().await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert!(body["message"].as_str().unwrap().contains("buying this painting right now"), "{body}");
+
+    // Paid: an order, the hold ends, and the painting is sold.
+    let mut paid = paid_checkout("cs_original", "");
+    paid["data"]["object"]["payment_link"] = Value::Null;
+    paid["data"]["object"]["amount_total"] = json!(252000);
+    paid["data"]["object"]["metadata"] = json!({ "tenant": "acme", "original": "old", "reservation": hold });
+    assert_eq!(deliver(&app, "acme", &paid, common::STRIPE_WEBHOOK_SECRET).await, StatusCode::OK);
+    assert_eq!(deliver(&app, "acme", &paid, common::STRIPE_WEBHOOK_SECRET).await, StatusCode::OK, "a repeat is ignored");
+    let (_, orders) = artist.get("/sites/acme/orders").await;
+    let orders = orders["orders"].as_array().unwrap();
+    assert_eq!(orders.len(), 1);
+    assert_eq!(orders[0]["printName"], "Old (original painting)");
+    assert_eq!(orders[0]["printSlug"], "original:old");
+    let (held,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM print_reservations").fetch_one(&app.db_pool).await.unwrap();
+    assert_eq!(held, 0);
+    let page = product().await;
+    assert_eq!(page["availability"]["status"], "sold");
+    assert_eq!(page["store"]["originalAvailable"], false);
+    let (status, body) = buy().await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(body["message"].as_str().unwrap().contains("sold"), "{body}");
+    let emails = app.email_server.received_requests().await.unwrap();
+    let email: Value = serde_json::from_slice(&emails.last().unwrap().body).unwrap();
+    assert!(email["text"].as_str().unwrap().contains("You sold an original: Old (original painting)"), "{email}");
+
+    // Offering it again later (say, a returned sale) puts it back on sale and clears Sold.
+    let (status, _) = artist.put("/sites/acme/artworks/old/store", json!({ "originalAvailable": true, "originalPriceCents": 260000 })).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(product().await.get("availability").is_none());
+    assert_eq!(buy().await.0, StatusCode::OK);
+}

@@ -7,7 +7,8 @@
 //! then put the endpoint's signing secret in `APP_STRIPE__WEBHOOK_SECRETS__<SITEID>`.
 //!
 //! For each paid checkout: records the order once, marks a limited edition sold out
-//! when its last copy sells, and emails the site owner the buyer and shipping address.
+//! when its last copy sells (or an original painting sold), and emails the site owner the
+//! buyer and shipping address.
 
 use actix_web::{web, HttpRequest, HttpResponse};
 use secrecy::ExposeSecret;
@@ -75,6 +76,9 @@ async fn handle_paid_checkout(
     tenant: &TenantId,
     session: &Value,
 ) -> Result<(), ApiError> {
+    if let Some(slug) = session["metadata"]["original"].as_str() {
+        return handle_paid_original(pool, email_client, config, tenant, session, slug).await;
+    }
     let mut tx = pool.begin().await?;
     // Which print: the payment link it was bought through, else the link's metadata.
     let link = session["payment_link"].as_str().unwrap_or_default();
@@ -159,6 +163,67 @@ async fn handle_paid_checkout(
     Ok(())
 }
 
+/// An original painting paid for: record the order (under `original:{slug}`), end its hold,
+/// and mark the painting sold: off sale, shown as Sold on the website.
+async fn handle_paid_original(
+    pool: &PgPool,
+    email_client: &EmailClient,
+    config: &DashboardConfig,
+    tenant: &TenantId,
+    session: &Value,
+    slug: &str,
+) -> Result<(), ApiError> {
+    let mut tx = pool.begin().await?;
+    let product: Option<(Value,)> =
+        sqlx::query_as("SELECT data FROM documents WHERE tenant_id = $1 AND doc_type = 'product' AND key = $2 FOR UPDATE")
+            .bind(tenant.as_ref())
+            .bind(slug)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let name = match &product {
+        Some((doc,)) => crate::routes::checkout::original_name(doc),
+        None => format!("Original painting ({slug}, no longer on the site)"),
+    };
+    let key = crate::routes::checkout::original_key(slug);
+    let Some(mut order) = NewOrder::from_session(session, Some(key), name) else {
+        return Err(ApiError::BadRequest("Checkout session without an id.".into()));
+    };
+    if let Some(rate_id) = order.shipping_rate_id.clone() {
+        let site: Option<(Value,)> = sqlx::query_as("SELECT data FROM documents WHERE tenant_id = $1 AND doc_type = 'site' AND key = $2")
+            .bind(tenant.as_ref())
+            .bind(SITE_KEY)
+            .fetch_optional(&mut *tx)
+            .await?;
+        order.shipping_method = site.and_then(|(site,)| shipping_label(&site, &rate_id));
+    }
+    let Some(order_id) = record_order(&mut *tx, tenant, &order).await? else {
+        tracing::info!(session = %order.stripe_session_id, "Checkout already recorded");
+        return Ok(());
+    };
+    if let Some(hold) = session["metadata"]["reservation"].as_str() {
+        release_hold(&mut *tx, tenant, hold).await?;
+    }
+    if let Some((mut doc,)) = product {
+        // Sold: no longer offered (its Stripe product is archived the next time the artwork's
+        // store is saved; checkout already refuses it), and shown as Sold.
+        let mut store = crate::dashboard::store::ProductStore::from_product(&doc);
+        store.original_available = false;
+        if let Some(item) = store.original.as_mut() {
+            item.active = false;
+        }
+        doc["store"] = serde_json::to_value(&store).expect("store serializes");
+        doc["availability"] = json!({ "status": "sold" });
+        crate::content::upsert_document(&mut *tx, tenant, DocType::Product, slug, &doc).await?;
+    }
+    tx.commit().await?;
+    tracing::info!(order = %order_id, original = %slug, "Original painting sold");
+
+    if let Err(e) = notify_owner(pool, email_client, config, tenant, &order).await {
+        tracing::error!(error = %e, "Recorded an order but failed to send the notification email");
+    }
+    Ok(())
+}
+
 fn money(cents: i64, currency: &str) -> String {
     format!("${}.{:02} {}", cents / 100, cents % 100, currency.to_uppercase())
 }
@@ -181,11 +246,12 @@ async fn notify_owner(
     let from_name = settings["fromName"].as_str().unwrap_or("Website");
 
     let subject = format!("New order: {}", order.print_name);
+    let original = order.print_slug.as_deref().is_some_and(|s| s.starts_with("original:"));
     let address = order.shipping_address.as_ref().map(address_lines).unwrap_or_else(|| "(none given)".into());
     let mut lines = vec![
-        format!("You sold a print: {}", order.print_name),
+        if original { format!("You sold an original: {}", order.print_name) } else { format!("You sold a print: {}", order.print_name) },
         String::new(),
-        format!("Copies: {}", order.quantity),
+        if original { "It's now shown as Sold on your website.".to_string() } else { format!("Copies: {}", order.quantity) },
         format!("Total paid: {}", money(order.amount_total_cents, &order.currency)),
     ];
     if order.shipping_cents > 0 {

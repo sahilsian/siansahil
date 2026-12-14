@@ -5,14 +5,18 @@
 import type { Availability, ArtworkStore, SiteLabels } from "@/lib/api/types.ts";
 
 export interface ForSale {
-    /** Visitors can inquire about the original painting. */
+    /** The original painting is offered (by inquiry, or online when it has a price). */
     originalAvailable: boolean;
+    /** Set when the original can be bought online: its price. */
+    originalPriceCents?: number;
     currency: string;
 }
 
 export function forSale(store: ArtworkStore | undefined, fallbackCurrency: string): ForSale {
+    const online = store?.originalAvailable && store.original?.active ? store.original.priceCents : undefined;
     return {
         originalAvailable: Boolean(store?.originalAvailable),
+        originalPriceCents: online,
         currency: (store?.currency || fallbackCurrency || "CAD").toUpperCase(),
     };
 }
@@ -39,6 +43,7 @@ export function cardStatusLabel(
     availability: Availability | undefined,
     labels: Pick<SiteLabels, "available" | "sold" | "unavailable">,
 ): string | null {
+    if (sale.originalPriceCents) return formatPrice(sale.originalPriceCents, sale.currency);
     if (sale.originalAvailable) return labels.available;
     switch (availability?.status) {
         case "available": return availability.price?.trim() || labels.available;

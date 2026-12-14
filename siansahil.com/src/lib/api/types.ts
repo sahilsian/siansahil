@@ -88,6 +88,8 @@ export interface SiteLabels {
     nextImage?: string;
     /** Print page: Purchase couldn't open checkout. */
     checkoutError?: string;
+    /** Artwork page: the button that buys the original online (default "Buy original"). */
+    buyOriginal?: string;
     /** Print page: link back to the painting. */
     viewPainting?: string;
     /** Prints page: shown when nothing is for sale. */
@@ -484,9 +486,9 @@ export interface StoreItem {
 /** What an artwork sells. Inactive items are no longer for sale. */
 export interface ArtworkStore {
     currency: string;
-    /** Visitors can inquire about the original (it has no price). */
+    /** The original is offered: by inquiry, or bought online when `original` is active. */
     originalAvailable?: boolean;
-    /** Only on artworks priced before the original became inquiry-only. */
+    /** The original's price when it's sold online (`active`). */
     original: StoreItem | null;
     prints: (StoreItem & { sizeId: string; label: string })[];
 }

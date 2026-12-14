@@ -54,8 +54,8 @@ export const Content = ({title, description}:ContentProps) => {
                 {/*}*/}
             </div>
             <div
-                // Nudged 2px down so the text sits on the second blue margin line.
-                className={`relative top-[0.125rem] typewriter-description ${isPageLoaded ? 'animate' : ''} ${animationComplete ? 'complete' : ''}`}
+                // Nudged to sit on the second blue margin line: 2px down, or 1px up on phones.
+                className={`relative -top-px md:top-[0.125rem] typewriter-description ${isPageLoaded ? 'animate' : ''} ${animationComplete ? 'complete' : ''}`}
             >
                 <Typography level={"p"} value={description}></Typography>
             </div>

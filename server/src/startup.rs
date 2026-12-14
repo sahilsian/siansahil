@@ -137,6 +137,7 @@ pub fn run(
                                 )
                                 .app_data(json_config(1024))
                                 .route("/{tenant_id}/prints/{slug}", web::post().to(checkout::print_checkout))
+                                .route("/{tenant_id}/originals/{slug}", web::post().to(checkout::original_checkout))
                                 .route("/{tenant_id}/sessions/{session_id}", web::get().to(checkout::order_confirmation)),
                         )
                         .service(
