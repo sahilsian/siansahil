@@ -3,6 +3,8 @@ import Spacer from "@/components/spacer";
 import Image from "@/components/image";
 import {SubscribeLink} from "@/layouts/printClub/subscribeLink.tsx";
 import {ShopifySubscription} from "@/lib/shopify";
+import {useSite} from "@/contexts/site/siteContext.tsx";
+import {withCurrency} from "@/lib/store";
 import type {PrintClubBlock} from "@/lib/api/types.ts";
 
 const SECTION_SPACING = "60px"
@@ -16,6 +18,7 @@ interface ContentProps {
 }
 
 export const Content = ({title, description, block, subscription}:ContentProps) => {
+    const { currency, locale } = useSite()
     const {intro, announcement, details, closing} = block
     return (
         <div className={"PrintClub relative z-30"}>
@@ -53,7 +56,7 @@ export const Content = ({title, description, block, subscription}:ContentProps) 
                     </div>
                     <div className={"border border-[var(--color-border)] bg-[var(--color-highlight)] px-4 py-3 self-start shrink-0"}>
                         <Typography level={"small"} value={announcement.price.prefix}></Typography>
-                        <Typography level={"3"} value={announcement.price.amount} className={"!text-[1.6rem] lg:!text-[2.2rem]"}></Typography>
+                        <Typography level={"3"} value={withCurrency(announcement.price.amount, currency, locale)} className={"!text-[1.6rem] lg:!text-[2.2rem]"}></Typography>
                         <Typography level={"small"} value={announcement.price.note}></Typography>
                     </div>
                 </div>

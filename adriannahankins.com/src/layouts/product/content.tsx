@@ -9,7 +9,7 @@ import Spinner from "@/components/spinner";
 import Breadcrumb from "@/components/breadcrumb";
 import InquiryButton from "@/components/inquiryDialog";
 import type {ArtworkStore, Availability, PrintLink} from "@/lib/api/types.ts";
-import {forSale, formatPrice, type ForSale} from "@/lib/store";
+import {forSale, formatPrice, withCurrency} from "@/lib/store";
 import {startOriginalCheckout} from "@/lib/api/client.ts";
 import {useState} from "react";
 import {getRichFontStyles} from "@/components/typography/richFonts.ts";
@@ -47,8 +47,10 @@ export const Content = ({title, slug, description, image, images = [], tabs, sto
     const stacked = theme.productLayout === "stacked"
     const sale = forSale(store, currency)
     const originalAvailable = sale.originalAvailable
-    const forSaleText = (prints.length > 0 || originalAvailable)
-        ? <ForSaleText title={title} slug={slug} prints={prints} originalAvailable={originalAvailable} sale={sale} drop={drop} />
+    // The original can be bought online (a price in the dashboard), unless it's sold.
+    const buyOnline = slug && sale.originalPriceCents && availability?.status !== "sold" ? sale.originalPriceCents : undefined
+    const forSaleText = (prints.length > 0 || (originalAvailable && !buyOnline))
+        ? <ForSaleText title={title} prints={prints} originalAvailable={originalAvailable && !buyOnline} drop={drop} />
         : undefined
 
     return (
@@ -76,7 +78,9 @@ export const Content = ({title, slug, description, image, images = [], tabs, sto
                     {/* Prints button (and "original available, inquire"), under the description. */}
                     {forSaleText && <div className={"mt-5"}>{forSaleText}</div>}
                     {/* Unavailable shows nothing, unless the artwork has its own note (e.g. "Personal collection"). */}
-                    {availability && (availability.status !== "unavailable" || availability.label?.trim()) && (
+                    {buyOnline && slug ? (
+                        <AvailabilityBox title={title} availability={{ status: "available" }} buy={{ slug, priceCents: buyOnline, currency: sale.currency }} />
+                    ) : availability && (availability.status !== "unavailable" || availability.label?.trim()) && (
                         <AvailabilityBox title={title} availability={availability} />
                     )}
                     {/* Sites where every item can be inquired about (e.g. events to book), unless the box above already offers it. */}
@@ -100,14 +104,19 @@ export const Content = ({title, slug, description, image, images = [], tabs, sto
     )
 }
 
-/** Price and Available / Sold / Unavailable (with Inquire when available), from the artwork's availability. */
-function AvailabilityBox({title, availability}: { title: string; availability: Availability }) {
-    const { labels } = useSite()
+/**
+ * Price and Available / Sold / Unavailable, from the artwork's availability. When available:
+ * Inquire, or (`buy`: the original is sold online) its price and a Buy original button.
+ */
+function AvailabilityBox({title, availability, buy}: { title: string; availability: Availability; buy?: { slug: string; priceCents: number; currency: string } }) {
+    const { labels, currency, locale } = useSite()
     const { status, price, label } = availability
+    const shownPrice = buy ? formatPrice(buy.priceCents, buy.currency, locale) : price?.trim() ? withCurrency(price, currency, locale) : ""
     return (
-        <div className={"flex items-center justify-between gap-4 flex-wrap border border-[var(--color-border)] px-4 py-3 mt-5"}>
+        <div className={"mt-5 space-y-2"}>
+        <div className={"flex items-center justify-between gap-4 flex-wrap border border-[var(--color-border)] px-4 py-3"}>
             <div className={"flex items-center gap-4"}>
-                {status === "available" && price && <Typography level={"6"} value={price} />}
+                {status === "available" && shownPrice && <Typography level={"6"} value={shownPrice} />}
                 {status === "available" && (
                     <span className={"font-serif text-[1rem] text-[var(--color-available)]"}>{labels.available}</span>
                 )}
@@ -118,7 +127,8 @@ function AvailabilityBox({title, availability}: { title: string; availability: A
                     <Typography secondary level={"6"} value={label ?? ""} />
                 )}
             </div>
-            {status === "available" && (
+            {status === "available" && buy && <BuyOriginal slug={buy.slug} />}
+            {status === "available" && !buy && (
                 <InquiryButton
                     title={title}
                     label={labels.inquire}
@@ -126,21 +136,16 @@ function AvailabilityBox({title, availability}: { title: string; availability: A
                 />
             )}
         </div>
+        </div>
     )
 }
 
-/**
- * [Prints]   (one button: to this painting's default print, else its first on sale; its page lists every size)
- * This item is also available for original, inquire
- */
-function ForSaleText({title, slug, prints, originalAvailable, sale, drop}: { title: string; slug?: string; prints: PrintLink[]; originalAvailable: boolean; sale: ForSale; drop?: { slug: string; title: string } }) {
-    const { labels, locale } = useSite()
+/** Buy original: opens the Stripe checkout for the painting (or says why it can't). */
+function BuyOriginal({slug}: { slug: string }) {
+    const { labels } = useSite()
     const [pending, setPending] = useState(false)
     const [problem, setProblem] = useState<string | null>(null)
-    // The original can be bought online: its price and a Buy button (a Stripe checkout).
-    const buyOnline = slug && sale.originalPriceCents ? sale.originalPriceCents : undefined
-    const buyOriginal = async () => {
-        if (!slug) return
+    const buy = async () => {
         setPending(true)
         setProblem(null)
         try {
@@ -150,6 +155,27 @@ function ForSaleText({title, slug, prints, originalAvailable, sale, drop}: { tit
             setPending(false)
         }
     }
+    return (
+        <div className={"flex flex-col items-end gap-1"}>
+            <button
+                type="button"
+                onClick={buy}
+                disabled={pending}
+                className={"inline-flex h-11 items-center justify-center rounded-md border-2 border-[color:var(--color-text)] bg-[color:var(--color-text)] px-5 font-serif text-[1rem] font-semibold text-[color:var(--color-surface)] transition-opacity hover:opacity-85 disabled:cursor-wait disabled:opacity-60 cursor-pointer"}
+            >
+                {labels.buyOriginal ?? "Buy original"}
+            </button>
+            {problem && <p role="alert" className="max-w-[20rem] text-right text-[0.9rem] text-[var(--color-sold)]">{problem}</p>}
+        </div>
+    )
+}
+
+/**
+ * [Prints]   (one button: to this painting's default print, else its first on sale; its page lists every size)
+ * This item is also available for original, inquire
+ */
+function ForSaleText({title, prints, originalAvailable, drop}: { title: string; prints: PrintLink[]; originalAvailable: boolean; drop?: { slug: string; title: string } }) {
+    const { labels } = useSite()
     // In a drop: "2026 Drop" (its year), else the drop's title; otherwise "Prints".
     const year = drop?.title.match(YEAR)?.[0]
     const buttonLabel = drop ? (labels.artworkDropButton ?? (year ? `${year} Drop` : drop.title)) : (labels.prints ?? "Prints")
@@ -170,23 +196,7 @@ function ForSaleText({title, slug, prints, originalAvailable, sale, drop}: { tit
                     {buttonLabel}
                 </Link>
             )}
-            {buyOnline && (
-                <div className={"space-y-2"}>
-                    <div className={"flex flex-wrap items-center gap-4"}>
-                        <button
-                            type="button"
-                            onClick={buyOriginal}
-                            disabled={pending}
-                            className={"inline-flex h-12 items-center justify-center rounded-md border-2 border-[color:var(--color-text)] bg-[color:var(--color-text)] px-6 font-serif text-[1rem] font-semibold text-[color:var(--color-surface)] transition-opacity hover:opacity-85 disabled:cursor-wait disabled:opacity-60 cursor-pointer"}
-                        >
-                            {labels.buyOriginal ?? "Buy original"}
-                        </button>
-                        <span className={"font-serif text-[1.125rem]"}>{formatPrice(buyOnline, sale.currency, locale)}</span>
-                    </div>
-                    {problem && <p role="alert" className="text-[0.95rem] text-[var(--color-sold)]">{problem}</p>}
-                </div>
-            )}
-            {originalAvailable && !buyOnline && (
+            {originalAvailable && (
                 <p>
                     {prints.length > 0
                         ? (labels.originalAlsoAvailable ?? "This item is also available for original,")

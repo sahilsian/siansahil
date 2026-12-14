@@ -483,7 +483,7 @@ function ArtworkForm({ artwork, list }: { artwork: Artwork | null; list: Artwork
               )}
             </Field>
             {draft.status === "available" && (
-              <Field label="Price" hint="Optional, e.g. $850">
+              <Field label="Price" hint="Shown only, e.g. 850 (CAD is added). To let people buy it online, use Buy online on the Original card below.">
                 {(id) => <TextInput id={id} value={draft.price} onChange={(e) => update({ price: e.target.value })} />}
               </Field>
             )}

@@ -21,16 +21,37 @@ export function forSale(store: ArtworkStore | undefined, fallbackCurrency: strin
     };
 }
 
+/** "$1,600 CAD": the amount with its plain symbol, then the currency's code. */
 export function formatPrice(cents: number, currency: string, locale?: string): string {
+    const code = (currency || "CAD").toUpperCase();
     try {
-        return new Intl.NumberFormat(locale || undefined, {
+        const amount = new Intl.NumberFormat(locale || undefined, {
             style: "currency",
-            currency,
+            currency: code,
+            currencyDisplay: "narrowSymbol",
             minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
         }).format(cents / 100);
+        return `${amount} ${code}`;
     } catch {
-        return `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`;
+        return `${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)} ${code}`;
     }
+}
+
+/**
+ * A price typed as text in the dashboard ("1600", "$850", "$19 a Month!") with its
+ * currency: a bare amount becomes "$1,600 CAD"; otherwise " CAD" goes after the first
+ * amount. Left alone if it already names a currency (e.g. "USD") or has no amount.
+ */
+export function withCurrency(text: string, currency: string, locale?: string): string {
+    const code = (currency || "CAD").toUpperCase();
+    const trimmed = text.trim();
+    if (!/\d/.test(trimmed) || /\b(CAD|USD|EUR|GBP|AUD|[A-Z]{3})\b/.test(trimmed)) return trimmed;
+    const bare = trimmed.match(/^\$?\s*(\d[\d,]*(?:\.\d{1,2})?)$/);
+    if (bare) {
+        const cents = Math.round(Number(bare[1].replace(/,/g, "")) * 100);
+        if (Number.isFinite(cents)) return formatPrice(cents, code, locale);
+    }
+    return trimmed.replace(/\$?\d[\d,]*(?:\.\d+)?/, (amount) => `${amount} ${code}`);
 }
 
 /**
@@ -46,7 +67,7 @@ export function cardStatusLabel(
     if (sale.originalPriceCents) return formatPrice(sale.originalPriceCents, sale.currency);
     if (sale.originalAvailable) return labels.available;
     switch (availability?.status) {
-        case "available": return availability.price?.trim() || labels.available;
+        case "available": return availability.price?.trim() ? withCurrency(availability.price, sale.currency) : labels.available;
         case "sold": return labels.sold;
         // Nothing, unless the artwork has its own note (e.g. "Personal Collection").
         case "unavailable": return availability.label?.trim() || null;
