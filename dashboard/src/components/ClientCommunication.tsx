@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Mail, Send } from "lucide-react";
+import { ChevronDown, Mail, RotateCcw, Send } from "lucide-react";
 import { api, type Order } from "../api";
 import { useSite } from "../session";
+import { formatMoney } from "../lib/money";
+import { orderNumber } from "../lib/chitchats";
 import { RichTextEditor } from "./RichTextEditor";
 import { useToast } from "./Toast";
 import { Alert, Button, ConfirmDialog, Field, Spinner, TextInput, errorMessage } from "./ui";
@@ -18,6 +20,56 @@ const preview = (body: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
+/** Text that can't turn into bold, a link or a heading by accident (those few symbols dropped). */
+const plain = (text: string) => text.replace(/[*_[\]#]/g, "");
+
+/** "Your order #3F9A21C7" */
+const defaultSubject = (order: Order) => `Your order #${orderNumber(order)}`;
+
+/**
+ * The message every email starts from: the order's details, then a greeting to write under.
+ *
+ *   **Order #3F9A21C7**
+ *   - Mount Pleasant | Archival 24 x 36 × 2
+ *   - Total paid: $195 CAD (includes $15 CAD shipping)
+ *   - Delivery: Canadian shipping
+ *   - Ship to: Ana Buyer, 1 Main St, Vancouver BC V5V 1A1, CA
+ *
+ *   Hi Ana,
+ */
+function orderTemplate(order: Order): string {
+  // "$195 CAD"
+  const code = order.currency.toUpperCase();
+  const money = (cents: number) => {
+    try {
+      const amount = new Intl.NumberFormat("en-CA", {
+        style: "currency",
+        currency: code,
+        currencyDisplay: "narrowSymbol",
+        minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
+      }).format(cents / 100);
+      return `${amount} ${code}`;
+    } catch {
+      return `${formatMoney(cents, code)} ${code}`;
+    }
+  };
+  const a = order.shippingAddress;
+  const address = a
+    ? [a.name, a.line1, a.line2, [a.city, a.state, a.postal_code].filter(Boolean).join(" "), a.country].filter(Boolean).join(", ")
+    : "";
+  const lines = [
+    `**Order #${orderNumber(order)}**`,
+    "",
+    `- ${plain(order.printName)}${order.quantity > 1 ? ` × ${order.quantity}` : ""}`,
+    `- Total paid: ${money(order.amountTotalCents)}${order.shippingCents > 0 ? ` (includes ${money(order.shippingCents)} shipping)` : ""}`,
+  ];
+  if (order.shippingMethod) lines.push(`- Delivery: ${plain(order.shippingMethod)}`);
+  if (address) lines.push(`- Ship to: ${plain(address)}`);
+  const first = (order.customerName ?? a?.name ?? "").trim().split(/\s+/)[0];
+  lines.push("", first ? `Hi ${plain(first)},` : "Hi,", "");
+  return lines.join("\n");
+}
+
 /**
  * Client communication: email the buyer about this order (shipped, a delay, a question),
  * written with the rich text editor and sent in the site's email design. Replies go to the
@@ -30,9 +82,10 @@ export function ClientCommunication({ order }: { order: Order }) {
   const [open, setOpen] = useState(false);
   const queryKey = ["order-messages", site.id, order.id];
   const history = useQuery({ queryKey, queryFn: () => api.orderMessages(site.id, order.id), enabled: open });
-  const [subject, setSubject] = useState("");
-  const [body, setBody] = useState("");
-  // Bumped after sending, so the editor starts empty again.
+  // Each new email starts from the order's details (see orderTemplate).
+  const [subject, setSubject] = useState(() => defaultSubject(order));
+  const [body, setBody] = useState(() => orderTemplate(order));
+  // Bumped after sending (or resetting), so the editor starts again from the template.
   const [editorKey, setEditorKey] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
@@ -46,9 +99,7 @@ export function ClientCommunication({ order }: { order: Order }) {
     try {
       await api.sendOrderMessage(site.id, order.id, subject.trim(), body);
       await queryClient.invalidateQueries({ queryKey });
-      setSubject("");
-      setBody("");
-      setEditorKey((k) => k + 1);
+      reset();
       toast.success(`Sent to ${order.customerEmail}.`);
     } catch (e) {
       setError(errorMessage(e));
@@ -57,7 +108,14 @@ export function ClientCommunication({ order }: { order: Order }) {
     }
   };
 
-  const ready = subject.trim() !== "" && body.trim() !== "";
+  function reset() {
+    setSubject(defaultSubject(order));
+    setBody(orderTemplate(order));
+    setEditorKey((k) => k + 1);
+  }
+
+  // Something written beyond the template.
+  const ready = subject.trim() !== "" && body.trim() !== "" && body.trim() !== orderTemplate(order).trim();
 
   return (
     <div className="rounded-lg border border-stone-200">
@@ -120,9 +178,14 @@ export function ClientCommunication({ order }: { order: Order }) {
                   )}
                 </Field>
                 {error && <Alert>{error}</Alert>}
-                <Button onClick={() => setConfirming(true)} disabled={!ready} busy={sending}>
-                  <Send size={16} /> Send email
-                </Button>
+                <div className="flex flex-wrap gap-3">
+                  <Button onClick={() => setConfirming(true)} disabled={!ready} busy={sending}>
+                    <Send size={16} /> Send email
+                  </Button>
+                  <Button variant="ghost" onClick={reset} disabled={sending}>
+                    <RotateCcw size={16} /> Start over
+                  </Button>
+                </div>
               </div>
             </>
           )}
