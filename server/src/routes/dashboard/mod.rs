@@ -182,7 +182,10 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
         .route("/sites/{site}/shipping", web::put().to(prints::save_shipping))
         .route("/sites/{site}/orders", web::get().to(orders::list))
         .route("/sites/{site}/orders/{id}", web::put().to(orders::update))
+        .route("/sites/{site}/orders/{id}/messages", web::get().to(orders::messages))
+        .route("/sites/{site}/orders/{id}/messages", web::post().to(orders::send_message))
         .route("/sites/{site}/home-cover", web::put().to(home_cover::put))
+        .route("/sites/{site}/views", web::get().to(crate::routes::views::totals))
         .route("/sites/{site}/drops", web::get().to(drops::list))
         .service(
             web::resource("/sites/{site}/drops/{slug}")
@@ -268,7 +271,7 @@ impl FromRequest for Superadmin {
 }
 
 /// The site in the URL, if this user may work on it.
-fn site_for(user: &User, raw: &str) -> Result<TenantId, ApiError> {
+pub(crate) fn site_for(user: &User, raw: &str) -> Result<TenantId, ApiError> {
     let tenant = TenantId::parse(raw).map_err(ApiError::BadRequest)?;
     if user.can_access(&tenant) {
         Ok(tenant)
@@ -280,7 +283,7 @@ fn site_for(user: &User, raw: &str) -> Result<TenantId, ApiError> {
 
 /// Best-effort client address for throttling. DigitalOcean's edge sets
 /// `do-connecting-ip`; locally there's only the socket address.
-fn client_key(req: &HttpRequest) -> String {
+pub(crate) fn client_key(req: &HttpRequest) -> String {
     let header = |name: &str| req.headers().get(name).and_then(|v| v.to_str().ok()).map(str::trim).map(str::to_string);
     header("do-connecting-ip")
         .or_else(|| header("cf-connecting-ip"))

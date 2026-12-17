@@ -75,6 +75,29 @@ export async function startPrintCheckout(slug: string, quantity: number): Promis
     return body.url;
 }
 
+/**
+ * Count one view of a painting or print page: once per page per browser visit, and
+ * nothing about the visitor (no cookies). Fire and forget: never gets in the way.
+ */
+export function recordView(kind: "artwork" | "print", slug: string): void {
+    if (typeof window === "undefined" || !slug) return;
+    const seen = `viewed:${kind}:${slug}`;
+    try {
+        if (sessionStorage.getItem(seen)) return;
+        sessionStorage.setItem(seen, "1");
+    } catch {
+        // Storage blocked (private mode): count it anyway.
+    }
+    const { baseUrl, tenantId } = config();
+    // Plain text, so the browser sends it straight away without asking the server first.
+    fetch(`${baseUrl}/api/v1/views/${encodeURIComponent(tenantId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({ kind, slug }),
+        keepalive: true,
+    }).catch(() => {});
+}
+
 /** Start a Stripe checkout for an original painting. Resolves to the checkout page's url. */
 export async function startOriginalCheckout(slug: string): Promise<string> {
     const { baseUrl, tenantId } = config();

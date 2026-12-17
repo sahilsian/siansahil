@@ -240,6 +240,24 @@ export interface OrderDetails {
   shippingAddress: { name: string; line1: string; line2: string; city: string; state: string; postal_code: string; country: string };
 }
 
+/** Page views of one painting or print: the last 7 and 30 days, and all time. */
+export interface ViewCounts {
+  last7: number;
+  last30: number;
+  total: number;
+}
+
+/** An email sent to a buyer about their order. */
+export interface OrderMessage {
+  id: string;
+  sentTo: string;
+  subject: string;
+  /** As written (rich text, stored as markdown). */
+  body: string;
+  sentBy: string;
+  sentAt: string;
+}
+
 export interface Order {
   id: string;
   printSlug: string | null;
@@ -443,8 +461,14 @@ export const api = {
   orders: (siteId: string) => request<{ orders: Order[]; connected: boolean }>("GET", `${site(siteId)}/orders`),
   setShipped: (siteId: string, id: string, shipped: boolean) =>
     request<void>("PUT", `${site(siteId)}/orders/${encodeURIComponent(id)}`, { shipped }),
+  orderMessages: (siteId: string, id: string) =>
+    request<{ messages: OrderMessage[] }>("GET", `${site(siteId)}/orders/${encodeURIComponent(id)}/messages`),
+  sendOrderMessage: (siteId: string, id: string, subject: string, body: string) =>
+    request<{ message: OrderMessage }>("POST", `${site(siteId)}/orders/${encodeURIComponent(id)}/messages`, { subject, body }),
   updateOrder: (siteId: string, id: string, details: OrderDetails) =>
     request<void>("PUT", `${site(siteId)}/orders/${encodeURIComponent(id)}`, { details }),
+  /** Page views of every painting and print, by slug. */
+  views: (siteId: string) => request<{ artworks: Record<string, ViewCounts>; prints: Record<string, ViewCounts> }>("GET", `${site(siteId)}/views`),
   /** The home page cover pictures, in order (an empty list removes the cover). */
   setHomeCover: (siteId: string, images: Image[]) =>
     request<{ cover: unknown }>("PUT", `${site(siteId)}/home-cover`, {

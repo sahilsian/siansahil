@@ -103,7 +103,7 @@ pub struct CampaignRequest {
 }
 
 /// The site document, for the email's look, sender name and reply-to address.
-async fn site_document(pool: &PgPool, tenant: &TenantId) -> Result<Value, ApiError> {
+pub(crate) async fn site_document(pool: &PgPool, tenant: &TenantId) -> Result<Value, ApiError> {
     if !tenant_exists(pool, tenant).await? {
         return Err(ApiError::TenantNotFound);
     }
@@ -114,7 +114,7 @@ async fn site_document(pool: &PgPool, tenant: &TenantId) -> Result<Value, ApiErr
 }
 
 /// Where replies go: the site's contact address, else its notification inbox.
-fn reply_to(site: &Value) -> Option<String> {
+pub(crate) fn reply_to(site: &Value) -> Option<String> {
     [&site["contact"]["email"], &site["integrations"]["email"]["recipient"]]
         .into_iter()
         .filter_map(Value::as_str)
@@ -124,7 +124,7 @@ fn reply_to(site: &Value) -> Option<String> {
 }
 
 /// The sender's display name: the site's name (e.g. "Sahil Sian").
-fn from_name(look: &SiteLook) -> &str {
+pub(crate) fn from_name(look: &SiteLook) -> &str {
     if look.name.is_empty() { "Mailing list" } else { &look.name }
 }
 
@@ -138,7 +138,7 @@ fn prepare(campaign: &Campaign, site: &Value) -> Result<SiteLook, ApiError> {
     Ok(look)
 }
 
-fn email_error(e: EmailError) -> ApiError {
+pub(crate) fn email_error(e: EmailError) -> ApiError {
     match e {
         EmailError::Disabled => ApiError::Upstream("Sending email isn't set up on this server yet (no Resend API key).".into()),
         EmailError::Rejected(status, detail) if matches!(status.as_u16(), 401 | 403) => {

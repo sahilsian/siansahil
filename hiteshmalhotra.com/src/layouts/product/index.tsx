@@ -4,6 +4,8 @@ import Background from "@/layouts/product/background.tsx";
 import {useSite} from "@/contexts/site/siteContext.tsx";
 import {Content} from "@/layouts/product/content.tsx";
 import type {ArtworkStore, Availability, PrintLink} from "@/lib/api/types.ts";
+import {useEffect} from "react";
+import {recordView} from "@/lib/api/client.ts";
 
 interface ProductLayoutProps {
     type?: string;
@@ -24,6 +26,8 @@ interface ProductLayoutProps {
 
 const ProductLayout = ({ title, slug, description, image, images, tabs, dateCreated, material, backgroundColor="transparent", store, prints, availability, drop}:ProductLayoutProps) => {
     const { theme } = useSite()
+    // One view of this painting's page (shown in the dashboard).
+    useEffect(() => { if (slug) recordView("artwork", slug) }, [slug])
     const content = <Content slug={slug} dateCreated={dateCreated} material={material} title={title} description={description} image={image} images={images} tabs={tabs} store={store} prints={prints} availability={availability} drop={drop}></Content>
 
     // "stacked": one centred 1240px column (picture over text), the margin line moving with it.

@@ -11,6 +11,7 @@ import { ImageLibraryButton } from "../components/ImageLibrary";
 import { useToast } from "../components/Toast";
 import { Alert, Button, Card, ConfirmDialog, Field, PageHeader, Select, Spinner, TextArea, TextInput, errorMessage } from "../components/ui";
 import { TextEditor } from "./TextEditor";
+import { ViewCount } from "../components/Views";
 import { formatPacific, pacificToUtc, utcToPacificInput } from "../lib/pacific";
 
 /** "24 x 36" (drops trailing .0). */
@@ -66,6 +67,7 @@ function PrintRow({ print, painting, currency }: { print: Print; painting?: Artw
           {formatMoney(print.priceCents, currency)}
           {print.editionSize ? ` · ${print.editionSize} copies` : " · Open edition"}
         </p>
+        <ViewCount kind="prints" slug={print.slug} />
       </div>
       <StatusBadge print={print} />
     </Link>

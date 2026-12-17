@@ -7,6 +7,7 @@ import { useSite } from "../session";
 import { previewUrl } from "../lib/images";
 import { Alert, PageHeader, Spinner, TextInput, errorMessage } from "../components/ui";
 import { TextEditor, type DocRef } from "./TextEditor";
+import { ViewCount } from "../components/Views";
 import { useTerms } from "../lib/terms";
 
 const STATUS_STYLES: Record<string, string> = {
@@ -39,6 +40,7 @@ function ArtworkCard({ artwork, siteUrl }: { artwork: Artwork; siteUrl: string |
       </div>
       <div className="space-y-1 p-3">
         <p className="truncate text-sm font-medium text-stone-900">{artwork.title}</p>
+        <ViewCount kind="artworks" slug={artwork.slug} />
         {status && (
           <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium capitalize ${STATUS_STYLES[status] ?? ""}`}>
             {status}

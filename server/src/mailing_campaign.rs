@@ -429,8 +429,22 @@ fn inbox_preview(campaign: &Campaign) -> String {
 
 // ------------------------------------------------------------------ template
 
+/// What the bottom of the email says.
+pub enum Footer<'a> {
+    /// A mailing list email: why they got it, and their own unsubscribe link.
+    Unsubscribe(&'a str),
+    /// A message to a buyer about their order (by its reference, e.g. "3F9A21C7"): no
+    /// unsubscribe, since it isn't marketing.
+    Order(&'a str),
+}
+
 /// The whole email, for one recipient (their own unsubscribe link).
 pub fn render(campaign: &Campaign, look: &SiteLook, unsubscribe_url: &str) -> Rendered {
+    render_with(campaign, look, &Footer::Unsubscribe(unsubscribe_url))
+}
+
+/// The whole email, with the given footer.
+pub fn render_with(campaign: &Campaign, look: &SiteLook, footer_kind: &Footer<'_>) -> Rendered {
     let site_link = if look.url.is_empty() { "#".to_string() } else { look.url.clone() };
     let domain = look.url.split("://").nth(1).unwrap_or(&look.url).to_string();
     let button = campaign
@@ -522,12 +536,17 @@ pub fn render(campaign: &Campaign, look: &SiteLook, unsubscribe_url: &str) -> Re
     }
 
     let address = look.address.as_deref().map(|a| format!("{}<br>", esc(a).replace('\n', "<br>"))).unwrap_or_default();
+    let at = if domain.is_empty() {
+        String::new()
+    } else {
+        format!(r#" at <a href="{}" style="color:{};text-decoration:underline;">{}</a>"#, esc(&site_link), look.muted, esc(&domain))
+    };
     html.push_str(&format!(
         r#"</table>
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;">
 <tr><td align="center" style="padding:24px 32px 8px;font-family:{font};font-size:13px;line-height:1.6;color:{muted};">
-You're receiving this because you joined the {name} mailing list{at}.<br>
-{address}<a href="{unsubscribe}" style="color:{muted};text-decoration:underline;">Unsubscribe</a>
+{why}<br>
+{address}{unsubscribe}
 </td></tr>
 </table>
 </td></tr>
@@ -536,13 +555,18 @@ You're receiving this because you joined the {name} mailing list{at}.<br>
 </html>
 "#,
         muted = look.muted,
-        name = esc(&look.name),
-        at = if domain.is_empty() {
-            String::new()
-        } else {
-            format!(r#" at <a href="{}" style="color:{};text-decoration:underline;">{}</a>"#, esc(&site_link), look.muted, esc(&domain))
+        why = match footer_kind {
+            Footer::Unsubscribe(_) => format!("You're receiving this because you joined the {} mailing list{at}.", esc(&look.name)),
+            Footer::Order(reference) => format!(
+                "This message is about your order #{} from {}{at}. Reply to this email to answer.",
+                esc(reference),
+                esc(&look.name)
+            ),
         },
-        unsubscribe = esc(unsubscribe_url),
+        unsubscribe = match footer_kind {
+            Footer::Unsubscribe(url) => format!(r#"<a href="{}" style="color:{};text-decoration:underline;">Unsubscribe</a>"#, esc(url), look.muted),
+            Footer::Order(_) => String::new(),
+        },
     ));
 
     // Plain-text copy for inboxes that don't show HTML.
@@ -557,15 +581,19 @@ You're receiving this because you joined the {name} mailing list{at}.<br>
     if let Some((label, url)) = &button {
         text.push(format!("{label}: {url}"));
     }
-    let mut footer = format!("You're receiving this because you joined the {} mailing list", look.name);
-    if !domain.is_empty() {
-        footer.push_str(&format!(" at {domain}"));
-    }
-    footer.push('.');
+    let at_domain = if domain.is_empty() { String::new() } else { format!(" at {domain}") };
+    let mut footer = match footer_kind {
+        Footer::Unsubscribe(_) => format!("You're receiving this because you joined the {} mailing list{at_domain}.", look.name),
+        Footer::Order(reference) => {
+            format!("This message is about your order #{reference} from {}{at_domain}. Reply to this email to answer.", look.name)
+        }
+    };
     if let Some(address) = &look.address {
         footer.push_str(&format!("\n{address}"));
     }
-    footer.push_str(&format!("\nUnsubscribe: {unsubscribe_url}"));
+    if let Footer::Unsubscribe(url) = footer_kind {
+        footer.push_str(&format!("\nUnsubscribe: {url}"));
+    }
     text.push(format!("--\n{footer}"));
 
     Rendered { html, text: text.join("\n\n") }

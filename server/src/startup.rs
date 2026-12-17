@@ -44,6 +44,7 @@ pub fn run(
     let migrations = web::Data::new(migrations);
     let throttles = web::Data::new(AuthThrottles::default());
     let form_throttle = web::Data::new(forms::FormThrottle::default());
+    let view_throttle = web::Data::new(crate::routes::views::ViewThrottle::default());
 
     let static_dir = PathBuf::from(&dashboard_config.settings.static_dir);
     let serve_dashboard = static_dir.join("index.html").is_file();
@@ -141,6 +142,14 @@ pub fn run(
                                 .route("/{tenant_id}/sessions/{session_id}", web::get().to(checkout::order_confirmation)),
                         )
                         .service(
+                            // Public: page views of paintings and prints (counts only).
+                            // Sent as text/plain so browsers don't need to ask first.
+                            web::scope("/views")
+                                .wrap(Cors::default().allow_any_origin().allowed_methods(["POST"]).max_age(86_400))
+                                .app_data(web::PayloadConfig::new(512))
+                                .route("/{tenant_id}", web::post().to(crate::routes::views::record)),
+                        )
+                        .service(
                             // Public: "How did you hear about us?" on the thank-you page.
                             web::scope("/survey")
                                 .wrap(
@@ -207,6 +216,7 @@ pub fn run(
             .app_data(dashboard_config.clone())
             .app_data(throttles.clone())
             .app_data(form_throttle.clone())
+            .app_data(view_throttle.clone())
             .app_data(media_store.clone())
             .app_data(stripe.clone());
 

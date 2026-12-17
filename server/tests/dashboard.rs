@@ -1866,3 +1866,110 @@ async fn an_original_can_be_bought_online_once_and_is_then_sold() {
     assert!(product().await.get("availability").is_none());
     assert_eq!(buy().await.0, StatusCode::OK);
 }
+
+#[actix_web::test]
+async fn painting_and_print_views_are_counted_for_the_dashboard() {
+    let app = spawn_app().await;
+    seed_shop(&app).await;
+    mount_fake_stripe(&app).await;
+    let boss = superadmin(&app).await;
+    let artist = editor(&app, &boss).await;
+    let print = json!({ "painting": "old", "title": "Archival", "size": { "width": 8, "height": 10 }, "priceCents": 4000 });
+    assert_eq!(artist.post("/sites/acme/prints", json!({ "slug": "old-small", "print": print })).await.0, StatusCode::CREATED);
+
+    let view = |body: &'static str, agent: &'static str| {
+        let url = format!("{}/api/v1/views/acme", app.address);
+        async move {
+            reqwest::Client::new()
+                .post(url)
+                .header("content-type", "text/plain")
+                .header("user-agent", agent)
+                .body(body)
+                .send()
+                .await
+                .unwrap()
+                .status()
+        }
+    };
+    const BROWSER: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/605.1.15";
+    for _ in 0..3 {
+        assert_eq!(view(r#"{"kind":"print","slug":"old-small"}"#, BROWSER).await, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(view(r#"{"kind":"artwork","slug":"old"}"#, BROWSER).await, StatusCode::NO_CONTENT);
+    // Not counted: search engines, pages that don't exist.
+    assert_eq!(view(r#"{"kind":"print","slug":"old-small"}"#, "Googlebot/2.1").await, StatusCode::NO_CONTENT);
+    assert_eq!(view(r#"{"kind":"print","slug":"made-up"}"#, BROWSER).await, StatusCode::NO_CONTENT);
+    // Refused: nonsense.
+    assert_eq!(view(r#"{"kind":"page","slug":"old"}"#, BROWSER).await, StatusCode::BAD_REQUEST);
+    assert_eq!(view("not json", BROWSER).await, StatusCode::BAD_REQUEST);
+
+    let (status, views) = artist.get("/sites/acme/views").await;
+    assert_eq!(status, StatusCode::OK, "{views}");
+    assert_eq!(views["prints"]["old-small"], json!({ "last7": 3, "last30": 3, "total": 3 }));
+    assert_eq!(views["artworks"]["old"]["total"], 1);
+    assert!(views["prints"].get("made-up").is_none());
+    // Only what the page saw: no addresses or anything else stored.
+    let (columns,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'page_views'")
+        .fetch_one(&app.db_pool)
+        .await
+        .unwrap();
+    assert_eq!(columns, 5);
+    // Another site's numbers are private.
+    assert_eq!(artist.get("/sites/other/views").await.0, StatusCode::FORBIDDEN);
+}
+
+#[actix_web::test]
+async fn the_buyer_can_be_emailed_about_their_order() {
+    let app = spawn_app().await;
+    seed_shop(&app).await;
+    let boss = superadmin(&app).await;
+    let artist = editor(&app, &boss).await;
+    let mut paid = paid_checkout("cs_talk", "");
+    paid["data"]["object"]["payment_link"] = Value::Null;
+    assert_eq!(deliver(&app, "acme", &paid, common::STRIPE_WEBHOOK_SECRET).await, StatusCode::OK);
+    let (_, orders) = artist.get("/sites/acme/orders").await;
+    let id = orders["orders"][0]["id"].as_str().unwrap().to_string();
+    let reference = id.replace('-', "")[..8].to_uppercase();
+    let sent_before = app.email_server.received_requests().await.unwrap().len();
+
+    Mock::given(method("POST"))
+        .and(path("/emails/batch"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": [{ "id": "e1" }] })))
+        .mount(&app.email_server)
+        .await;
+    let path = format!("/sites/acme/orders/{id}/messages");
+    let message = json!({ "subject": "Your print has shipped", "body": "Hi Ana,\n\nYour print is on its way: **tracking 123**." });
+    let (status, body) = artist.post(&path, message).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["message"]["sentTo"], "ana@example.com");
+
+    // One email to the buyer, in the site's design, about this order, with no unsubscribe link,
+    // and replies going to the artist.
+    let emails = app.email_server.received_requests().await.unwrap();
+    assert_eq!(emails.len(), sent_before + 1);
+    let sent: Value = serde_json::from_slice(&emails.last().unwrap().body).unwrap();
+    let email = if sent.is_array() { sent[0].clone() } else { sent };
+    assert_eq!(email["to"].to_string().contains("ana@example.com"), true, "{email}");
+    assert_eq!(email["subject"], "Your print has shipped");
+    assert!(email["reply_to"].to_string().contains("artist@acme.test"), "{email}");
+    let html = email["html"].as_str().unwrap();
+    assert!(html.contains("<strong>tracking 123</strong>"), "{html}");
+    assert!(html.contains(&format!("your order #{reference}")), "{html}");
+    assert!(!html.contains("Unsubscribe") && !html.contains("mailing list"), "{html}");
+
+    // It's kept on the order.
+    let (_, history) = artist.get(&path).await;
+    assert_eq!(history["messages"].as_array().unwrap().len(), 1);
+    assert_eq!(history["messages"][0]["subject"], "Your print has shipped");
+
+    // Nothing to send, no subject, or no address: refused.
+    assert_eq!(artist.post(&path, json!({ "subject": "Hi", "body": "  " })).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(artist.post(&path, json!({ "subject": "", "body": "Hi" })).await.0, StatusCode::BAD_REQUEST);
+    let no_email = json!({ "details": { "customerName": "Ana", "shippingAddress": { "line1": "1 Main St", "country": "CA" } } });
+    assert_eq!(artist.put(&format!("/sites/acme/orders/{id}"), no_email).await.0, StatusCode::NO_CONTENT);
+    let (status, body) = artist.post(&path, json!({ "subject": "Hi", "body": "Hi" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["message"].as_str().unwrap().contains("no email address"), "{body}");
+    // Another site's orders are off limits.
+    assert_eq!(artist.post(&format!("/sites/other/orders/{id}/messages"), json!({ "subject": "Hi", "body": "Hi" })).await.0, StatusCode::FORBIDDEN);
+}

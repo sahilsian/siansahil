@@ -1,4 +1,4 @@
-import {useState} from "react";
+import {useEffect, useState} from "react";
 import {Link} from "@tanstack/react-router";
 import Typography from "@/components/typography";
 import Breadcrumb from "@/components/breadcrumb";
@@ -8,7 +8,7 @@ import MailingList2 from "@/components/mailingList2";
 import {useSite} from "@/contexts/site/siteContext.tsx";
 import {formatPrice} from "@/lib/store";
 import {getFontStyles} from "@/components/typography/fonts.ts";
-import {startPrintCheckout} from "@/lib/api/client.ts";
+import {recordView, startPrintCheckout} from "@/lib/api/client.ts";
 import TabbedContent, {type Tab} from "@/components/tabbedContent";
 import PageBlocks from "@/components/renderers/pageBlocks";
 import type {Block, PrintDoc, PrintOption} from "@/lib/api/types.ts";
@@ -34,6 +34,8 @@ export interface PrintFaq {
  * the painting's Story / Details tabs. Below, centred: the FAQ (just above the mailing list).
  */
 const PrintLayout = ({print, tabs = [], faq}: {print: PrintDoc; tabs?: Tab[]; faq?: PrintFaq | null}) => {
+    // One view of this print's page (shown in the dashboard).
+    useEffect(() => { recordView("print", print.slug) }, [print.slug]);
     const {labels, locale} = useSite();
     const images = print.images.length > 0 ? print.images : print.artwork.image ? [print.artwork.image] : [];
     const price = formatPrice(print.priceCents, print.currency.toUpperCase(), locale);

@@ -9,5 +9,6 @@ pub mod mailing_list;
 pub mod media;
 pub mod stripe_webhook;
 pub mod survey;
+pub mod views;
 
 pub use diagnostics::*;

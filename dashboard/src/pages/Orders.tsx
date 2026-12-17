@@ -6,6 +6,7 @@ import { useSite } from "../session";
 import { formatMoney } from "../lib/money";
 import { useToast } from "../components/Toast";
 import { Alert, Button, Card, Field, PageHeader, Spinner, TextInput, errorMessage } from "../components/ui";
+import { ClientCommunication } from "../components/ClientCommunication";
 import { chitChatsCsv, downloadCsv, orderNumber, shippable } from "../lib/chitchats";
 
 const when = (iso: string) =>
@@ -167,6 +168,7 @@ function OrderCard({ order, onToggle, busy }: { order: Order; onToggle: (shipped
           </div>
         </div>
       )}
+      <ClientCommunication order={order} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <label className="flex min-h-11 cursor-pointer items-center gap-3">
           <input
