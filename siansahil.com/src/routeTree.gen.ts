@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as VancouverPrintClubRouteImport } from './routes/vancouver-print-club'
+import { Route as ShopRouteImport } from './routes/shop'
 import { Route as PrintsRouteImport } from './routes/prints'
 import { Route as OrderCompleteRouteImport } from './routes/order-complete'
 import { Route as DropsRouteImport } from './routes/drops'
@@ -18,6 +19,7 @@ import { Route as CommissionsRouteImport } from './routes/commissions'
 import { Route as SlugRouteImport } from './routes/$slug'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ProductsIndexRouteImport } from './routes/products/index'
+import { Route as ShopSlugRouteImport } from './routes/shop_.$slug'
 import { Route as ProductsSlugRouteImport } from './routes/products/$slug'
 import { Route as PrintsSlugRouteImport } from './routes/prints_.$slug'
 import { Route as FormsIdRouteImport } from './routes/forms/$id'
@@ -27,6 +29,11 @@ import { Route as ApiTrpcSplatRouteImport } from './routes/api.trpc.$'
 const VancouverPrintClubRoute = VancouverPrintClubRouteImport.update({
   id: '/vancouver-print-club',
   path: '/vancouver-print-club',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShopRoute = ShopRouteImport.update({
+  id: '/shop',
+  path: '/shop',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrintsRoute = PrintsRouteImport.update({
@@ -69,6 +76,11 @@ const ProductsIndexRoute = ProductsIndexRouteImport.update({
   path: '/products/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ShopSlugRoute = ShopSlugRouteImport.update({
+  id: '/shop_/$slug',
+  path: '/shop/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProductsSlugRoute = ProductsSlugRouteImport.update({
   id: '/products/$slug',
   path: '/products/$slug',
@@ -103,11 +115,13 @@ export interface FileRoutesByFullPath {
   '/drops': typeof DropsRoute
   '/order-complete': typeof OrderCompleteRoute
   '/prints': typeof PrintsRoute
+  '/shop': typeof ShopRoute
   '/vancouver-print-club': typeof VancouverPrintClubRoute
   '/drops/$slug': typeof DropsSlugRoute
   '/forms/$id': typeof FormsIdRoute
   '/prints/$slug': typeof PrintsSlugRoute
   '/products/$slug': typeof ProductsSlugRoute
+  '/shop/$slug': typeof ShopSlugRoute
   '/products': typeof ProductsIndexRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
 }
@@ -119,11 +133,13 @@ export interface FileRoutesByTo {
   '/drops': typeof DropsRoute
   '/order-complete': typeof OrderCompleteRoute
   '/prints': typeof PrintsRoute
+  '/shop': typeof ShopRoute
   '/vancouver-print-club': typeof VancouverPrintClubRoute
   '/drops/$slug': typeof DropsSlugRoute
   '/forms/$id': typeof FormsIdRoute
   '/prints/$slug': typeof PrintsSlugRoute
   '/products/$slug': typeof ProductsSlugRoute
+  '/shop/$slug': typeof ShopSlugRoute
   '/products': typeof ProductsIndexRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
 }
@@ -136,11 +152,13 @@ export interface FileRoutesById {
   '/drops': typeof DropsRoute
   '/order-complete': typeof OrderCompleteRoute
   '/prints': typeof PrintsRoute
+  '/shop': typeof ShopRoute
   '/vancouver-print-club': typeof VancouverPrintClubRoute
   '/drops_/$slug': typeof DropsSlugRoute
   '/forms/$id': typeof FormsIdRoute
   '/prints_/$slug': typeof PrintsSlugRoute
   '/products/$slug': typeof ProductsSlugRoute
+  '/shop_/$slug': typeof ShopSlugRoute
   '/products/': typeof ProductsIndexRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
 }
@@ -154,11 +172,13 @@ export interface FileRouteTypes {
     | '/drops'
     | '/order-complete'
     | '/prints'
+    | '/shop'
     | '/vancouver-print-club'
     | '/drops/$slug'
     | '/forms/$id'
     | '/prints/$slug'
     | '/products/$slug'
+    | '/shop/$slug'
     | '/products'
     | '/api/trpc/$'
   fileRoutesByTo: FileRoutesByTo
@@ -170,11 +190,13 @@ export interface FileRouteTypes {
     | '/drops'
     | '/order-complete'
     | '/prints'
+    | '/shop'
     | '/vancouver-print-club'
     | '/drops/$slug'
     | '/forms/$id'
     | '/prints/$slug'
     | '/products/$slug'
+    | '/shop/$slug'
     | '/products'
     | '/api/trpc/$'
   id:
@@ -186,11 +208,13 @@ export interface FileRouteTypes {
     | '/drops'
     | '/order-complete'
     | '/prints'
+    | '/shop'
     | '/vancouver-print-club'
     | '/drops_/$slug'
     | '/forms/$id'
     | '/prints_/$slug'
     | '/products/$slug'
+    | '/shop_/$slug'
     | '/products/'
     | '/api/trpc/$'
   fileRoutesById: FileRoutesById
@@ -203,11 +227,13 @@ export interface RootRouteChildren {
   DropsRoute: typeof DropsRoute
   OrderCompleteRoute: typeof OrderCompleteRoute
   PrintsRoute: typeof PrintsRoute
+  ShopRoute: typeof ShopRoute
   VancouverPrintClubRoute: typeof VancouverPrintClubRoute
   DropsSlugRoute: typeof DropsSlugRoute
   FormsIdRoute: typeof FormsIdRoute
   PrintsSlugRoute: typeof PrintsSlugRoute
   ProductsSlugRoute: typeof ProductsSlugRoute
+  ShopSlugRoute: typeof ShopSlugRoute
   ProductsIndexRoute: typeof ProductsIndexRoute
   ApiTrpcSplatRoute: typeof ApiTrpcSplatRoute
 }
@@ -219,6 +245,13 @@ declare module '@tanstack/react-router' {
       path: '/vancouver-print-club'
       fullPath: '/vancouver-print-club'
       preLoaderRoute: typeof VancouverPrintClubRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shop': {
+      id: '/shop'
+      path: '/shop'
+      fullPath: '/shop'
+      preLoaderRoute: typeof ShopRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/prints': {
@@ -277,6 +310,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProductsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/shop_/$slug': {
+      id: '/shop_/$slug'
+      path: '/shop/$slug'
+      fullPath: '/shop/$slug'
+      preLoaderRoute: typeof ShopSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/products/$slug': {
       id: '/products/$slug'
       path: '/products/$slug'
@@ -323,11 +363,13 @@ const rootRouteChildren: RootRouteChildren = {
   DropsRoute: DropsRoute,
   OrderCompleteRoute: OrderCompleteRoute,
   PrintsRoute: PrintsRoute,
+  ShopRoute: ShopRoute,
   VancouverPrintClubRoute: VancouverPrintClubRoute,
   DropsSlugRoute: DropsSlugRoute,
   FormsIdRoute: FormsIdRoute,
   PrintsSlugRoute: PrintsSlugRoute,
   ProductsSlugRoute: ProductsSlugRoute,
+  ShopSlugRoute: ShopSlugRoute,
   ProductsIndexRoute: ProductsIndexRoute,
   ApiTrpcSplatRoute: ApiTrpcSplatRoute,
 }

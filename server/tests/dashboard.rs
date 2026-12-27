@@ -1973,3 +1973,91 @@ async fn the_buyer_can_be_emailed_about_their_order() {
     // Another site's orders are off limits.
     assert_eq!(artist.post(&format!("/sites/other/orders/{id}/messages"), json!({ "subject": "Hi", "body": "Hi" })).await.0, StatusCode::FORBIDDEN);
 }
+
+#[actix_web::test]
+async fn supplies_are_sold_by_the_unit_with_tax_for_pickup() {
+    let app = spawn_app().await;
+    seed_shop(&app).await;
+    mount_fake_stripe(&app).await;
+    let boss = superadmin(&app).await;
+    let artist = editor(&app, &boss).await;
+
+    let spindle = json!({ "supply": {
+        "name": "Railing spindle", "unit": "spindle", "priceCents": 1199, "maxQuantity": 500,
+        "specs": [{ "label": "Height", "value": "36 in" }], "pickupAddress": "7047 149 St, Surrey, BC"
+    } });
+    let (status, body) = artist.put("/sites/acme/supplies/spindle", spindle.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // One Stripe product, its price marked "tax added on top".
+    let product = stripe_calls(&app).await.into_iter().find(|(p, _)| p == "/v1/products").unwrap().1;
+    assert!(product.contains("default_price_data%5Btax_behavior%5D=exclusive") && product.contains("unit_amount%5D=1199"), "{product}");
+    // A new price changes the Stripe price; the same save again changes nothing.
+    let mut cheaper = spindle.clone();
+    cheaper["supply"]["priceCents"] = json!(1099);
+    assert_eq!(artist.put("/sites/acme/supplies/spindle", cheaper.clone()).await.0, StatusCode::OK);
+    let prices = stripe_calls(&app).await.into_iter().filter(|(p, _)| p == "/v1/prices").count();
+    assert_eq!(prices, 1);
+    assert_eq!(artist.put("/sites/acme/supplies/spindle", cheaper).await.0, StatusCode::OK);
+    assert_eq!(stripe_calls(&app).await.into_iter().filter(|(p, _)| p == "/v1/prices").count(), 1);
+
+    // The website sees it without Stripe ids.
+    let page: Value = reqwest::get(format!("{}/api/v1/content/acme/supplies/spindle", app.address)).await.unwrap().json().await.unwrap();
+    assert_eq!(page["priceCents"], 1099);
+    assert_eq!(page["pickupAddress"], "7047 149 St, Surrey, BC");
+    assert!(page.get("stripe").is_none());
+
+    // Checkout: that many, tax by Stripe, phone and billing address, no shipping.
+    let buy = |quantity: u32| {
+        let url = format!("{}/api/v1/checkout/acme/supplies/spindle", app.address);
+        async move { reqwest::Client::new().post(url).json(&json!({ "quantity": quantity })).send().await.unwrap().status() }
+    };
+    assert_eq!(buy(0).await, StatusCode::BAD_REQUEST);
+    assert_eq!(buy(501).await, StatusCode::BAD_REQUEST);
+    assert_eq!(buy(120).await, StatusCode::OK);
+    let session = stripe_calls(&app).await.into_iter().filter(|(p, _)| p == "/v1/checkout/sessions").last().unwrap().1;
+    for expected in [
+        "line_items%5B0%5D%5Bquantity%5D=120",
+        "automatic_tax%5Benabled%5D=true",
+        "phone_number_collection%5Benabled%5D=true",
+        "billing_address_collection=required",
+        "metadata%5Bsupply%5D=spindle",
+        "metadata%5Btenant%5D=acme",
+        "cancel_url=https%3A%2F%2Facme.test%2Fshop%2Fspindle",
+    ] {
+        assert!(session.contains(expected), "{expected} missing from {session}");
+    }
+    assert!(!session.contains("shipping_address_collection") && !session.contains("shipping_options"), "{session}");
+
+    // Paid: an order for pickup.
+    let mut paid = paid_checkout("cs_spindles", "");
+    paid["data"]["object"]["payment_link"] = Value::Null;
+    paid["data"]["object"]["metadata"] = json!({ "tenant": "acme", "supply": "spindle", "quantity": "120" });
+    assert_eq!(deliver(&app, "acme", &paid, common::STRIPE_WEBHOOK_SECRET).await, StatusCode::OK);
+    let (_, orders) = artist.get("/sites/acme/orders").await;
+    let order = &orders["orders"][0];
+    assert_eq!(order["printName"], "Railing spindle");
+    assert_eq!(order["quantity"], 120);
+    assert_eq!(order["printSlug"], "supply:spindle");
+    assert_eq!(order["shippingMethod"], "Pickup at 7047 149 St, Surrey, BC");
+
+    // Sites sharing a Stripe account: another site's sale is ignored here.
+    let mut theirs = paid_checkout("cs_theirs", "");
+    theirs["data"]["object"]["payment_link"] = Value::Null;
+    theirs["data"]["object"]["metadata"] = json!({ "tenant": "someone-else", "supply": "spindle", "quantity": "3" });
+    assert_eq!(deliver(&app, "acme", &theirs, common::STRIPE_WEBHOOK_SECRET).await, StatusCode::OK);
+    let (_, orders) = artist.get("/sites/acme/orders").await;
+    assert_eq!(orders["orders"].as_array().unwrap().len(), 1);
+
+    // Switched off: not listed and can't be bought.
+    let mut off = spindle.clone();
+    off["supply"]["active"] = json!(false);
+    assert_eq!(artist.put("/sites/acme/supplies/spindle", off).await.0, StatusCode::OK);
+    let list: Value = reqwest::get(format!("{}/api/v1/content/acme/supplies", app.address)).await.unwrap().json().await.unwrap();
+    assert_eq!(list.as_array().unwrap().len(), 0);
+    assert_eq!(buy(1).await, StatusCode::CONFLICT);
+    // Bad input, or another site: refused.
+    let mut bad = spindle.clone();
+    bad["supply"]["pickupAddress"] = json!("");
+    assert_eq!(artist.put("/sites/acme/supplies/spindle", bad).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(artist.put("/sites/other/supplies/spindle", spindle).await.0, StatusCode::FORBIDDEN);
+}

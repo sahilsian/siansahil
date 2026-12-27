@@ -94,6 +94,15 @@ export interface SiteLabels {
     viewPainting?: string;
     /** Prints page: shown when nothing is for sale. */
     noPrints?: string;
+    /** Shop item pages (all optional): "Shop", "Supply", "Pickup only", "Tax added at checkout",
+     *  "Checkout", "Not available right now." */
+    shop?: string;
+    supplyKicker?: string;
+    pickupOnly?: string;
+    pickupAt?: string;
+    taxAtCheckout?: string;
+    checkout?: string;
+    notAvailable?: string;
     /** Project gallery: the button that shows more photos (default "Show more"). */
     showMore?: string;
     /** Prints page cards: the word before the lowest price (default "From", as in "From $40"). */
@@ -296,6 +305,23 @@ export type Block =
     | { type: "form"; formId: string; /** Its section's id on the page, e.g. "quote" (for "#quote" links). */ anchor?: string }
     | GalleryBlock
     | PrintClubBlock;
+
+/** Building supplies sold by the unit (e.g. spindles), at one price, picked up at the yard. */
+export interface SupplyDoc {
+    $type: "supply";
+    slug: string;
+    name: string;
+    description?: string;
+    images: Image[];
+    specs: { label: string; value: string }[];
+    /** What one is called, e.g. "spindle". */
+    unit: string;
+    priceCents: number;
+    currency: string;
+    maxQuantity: number;
+    pickupAddress: string;
+    active: boolean;
+}
 
 /** A grid of project photos, e.g. a contractor's recent work. */
 export interface GalleryBlock {

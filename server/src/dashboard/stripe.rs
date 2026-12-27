@@ -203,6 +203,66 @@ impl StripeAccount<'_> {
         Ok((product_id.to_string(), price_id.to_string()))
     }
 
+    /// Like `create_product`, with the price marked "tax added on top" (Stripe Tax works it out
+    /// at checkout).
+    pub async fn create_product_taxed(
+        &self,
+        name: &str,
+        image: Option<&str>,
+        metadata: &[(&str, &str)],
+        currency: &str,
+        unit_amount: i64,
+    ) -> Result<(String, String), StripeError> {
+        if self.key.is_none() {
+            return Ok((fake_id("prod"), fake_id("price")));
+        }
+        let mut form = vec![
+            ("name".to_string(), name.to_string()),
+            ("default_price_data[currency]".to_string(), currency.to_string()),
+            ("default_price_data[unit_amount]".to_string(), unit_amount.to_string()),
+            ("default_price_data[tax_behavior]".to_string(), "exclusive".to_string()),
+        ];
+        if let Some(image) = image {
+            form.push(("images[0]".to_string(), image.to_string()));
+        }
+        for (k, v) in metadata {
+            form.push((format!("metadata[{k}]"), v.to_string()));
+        }
+        let product = self.post("/v1/products", &form).await?;
+        let product_id = product["id"].as_str().ok_or_else(|| StripeError("Stripe returned no product id".into()))?;
+        let price_id = product["default_price"]
+            .as_str()
+            .or_else(|| product["default_price"]["id"].as_str())
+            .ok_or_else(|| StripeError("Stripe returned no price id".into()))?;
+        Ok((product_id.to_string(), price_id.to_string()))
+    }
+
+    /// Like `change_price`, with the new price marked "tax added on top".
+    pub async fn change_price_taxed(
+        &self,
+        product_id: &str,
+        old_price_id: Option<&str>,
+        currency: &str,
+        unit_amount: i64,
+    ) -> Result<String, StripeError> {
+        if self.key.is_none() {
+            return Ok(fake_id("price"));
+        }
+        let form = vec![
+            ("product".to_string(), product_id.to_string()),
+            ("currency".to_string(), currency.to_string()),
+            ("unit_amount".to_string(), unit_amount.to_string()),
+            ("tax_behavior".to_string(), "exclusive".to_string()),
+        ];
+        let price = self.post("/v1/prices", &form).await?;
+        let price_id = price["id"].as_str().ok_or_else(|| StripeError("Stripe returned no price id".into()))?.to_string();
+        self.post(&format!("/v1/products/{product_id}"), &[("default_price".into(), price_id.clone())]).await?;
+        if let Some(old) = old_price_id {
+            self.post(&format!("/v1/prices/{old}"), &[("active".into(), "false".into())]).await?;
+        }
+        Ok(price_id)
+    }
+
     /// Give a product a new price and make it the default; the old price is archived.
     /// (Stripe prices can't be edited.) Returns the new price id.
     pub async fn change_price(
@@ -334,6 +394,15 @@ impl StripeAccount<'_> {
         if let Some(at) = checkout.expires_at {
             form.push(("expires_at".to_string(), at.to_string()));
         }
+        if checkout.automatic_tax {
+            form.push(("automatic_tax[enabled]".to_string(), "true".to_string()));
+        }
+        if checkout.collect_phone {
+            form.push(("phone_number_collection[enabled]".to_string(), "true".to_string()));
+        }
+        if checkout.collect_billing_address {
+            form.push(("billing_address_collection".to_string(), "required".to_string()));
+        }
         for (i, country) in checkout.shipping_countries.iter().enumerate() {
             form.push((format!("shipping_address_collection[allowed_countries][{i}]"), country.clone()));
         }
@@ -400,6 +469,12 @@ pub struct NewCheckout<'a> {
     pub branding: Option<&'a CheckoutBranding>,
     /// When Stripe closes the checkout if it isn't paid (unix seconds; 30 min to 24 h ahead).
     pub expires_at: Option<i64>,
+    /// Stripe Tax adds the sales tax (needs the price marked "tax added on top").
+    pub automatic_tax: bool,
+    /// Ask for the buyer's phone number (e.g. to arrange a pickup).
+    pub collect_phone: bool,
+    /// Ask for a billing address (Stripe Tax needs one when nothing is shipped).
+    pub collect_billing_address: bool,
 }
 
 /// Checkout page look (Stripe's `branding_settings`), taken from the site's theme.

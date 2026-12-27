@@ -18,6 +18,7 @@ import { Orders } from "./pages/Orders";
 import { Messages } from "./pages/Messages";
 import { SocialPosts } from "./pages/SocialPosts";
 import { CoverPicker } from "./components/CoverPicker";
+import { Shop } from "./pages/Shop";
 import { DropEditor, Drops } from "./pages/Drops";
 
 function PageText({ slug, title, description, intro }: { slug: string; title: string; description?: string; intro?: React.ReactNode }) {
@@ -101,6 +102,7 @@ export function App() {
         <Route path="mailing-list" element={<MailingList />} />
         <Route path="mailing-list/email" element={<SendEmail />} />
         <Route path="orders" element={<Orders />} />
+        <Route path="shop" element={<Shop />} />
         <Route path="messages" element={<Messages />} />
         <Route path="social" element={<SocialPosts />} />
         <Route path="drops" element={<Drops />} />

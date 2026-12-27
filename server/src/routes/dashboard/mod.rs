@@ -60,6 +60,7 @@ mod documents;
 mod drops;
 mod mailing_list;
 mod home_cover;
+mod supplies;
 mod media;
 mod messages;
 mod orders;
@@ -185,6 +186,8 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
         .route("/sites/{site}/orders/{id}/messages", web::get().to(orders::messages))
         .route("/sites/{site}/orders/{id}/messages", web::post().to(orders::send_message))
         .route("/sites/{site}/home-cover", web::put().to(home_cover::put))
+        .route("/sites/{site}/supplies", web::get().to(supplies::list))
+        .route("/sites/{site}/supplies/{slug}", web::put().to(supplies::save))
         .route("/sites/{site}/views", web::get().to(crate::routes::views::totals))
         .route("/sites/{site}/drops", web::get().to(drops::list))
         .service(

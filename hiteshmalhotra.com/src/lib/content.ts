@@ -16,6 +16,7 @@ import type {
     ProductDoc,
     ProductSummary,
     SiteDoc,
+    SupplyDoc,
 } from "@/lib/api/types.ts";
 import type { Product } from "@/lib/data/interfaces.ts";
 import type { CollectionCategory } from "@/components/renderers/collectionRenderer";
@@ -31,6 +32,8 @@ export const getSite = () => contentGet<SiteDoc>("/site");
 export const getPage = (slug: string) => contentGet<PageDoc>(`/pages/${encodeURIComponent(slug)}`);
 export const getProductDoc = (slug: string) => contentGet<ProductDoc>(`/products/${encodeURIComponent(slug)}`);
 export const getFormDoc = (id: string) => contentGet<FormDoc>(`/forms/${encodeURIComponent(id)}`);
+export const getSupply = (slug: string) => contentGet<SupplyDoc>(`/supplies/${encodeURIComponent(slug)}`);
+export const getSupplies = () => contentGet<SupplyDoc[]>("/supplies");
 export const getCollectionSummaries = () => contentGet<CollectionSummary[]>("/collections");
 export const getCollection = (id: string, search?: string) =>
     contentGet<CollectionDoc>(`/collections/${encodeURIComponent(id)}`, { search });

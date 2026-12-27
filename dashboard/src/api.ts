@@ -62,7 +62,7 @@ export interface Site {
   /** What this site's gallery items are called (site.json `terms`); default artwork/artworks. */
   terms?: { item?: string; items?: string } | null;
   /** Sections this site uses (site.json `features`); default all on. */
-  features?: { prints?: boolean } | null;
+  features?: { prints?: boolean; shop?: boolean } | null;
 }
 
 export interface Me {
@@ -256,6 +256,34 @@ export interface OrderMessage {
   body: string;
   sentBy: string;
   sentAt: string;
+}
+
+/** A shop item sold by the unit (e.g. a spindle), picked up at the yard. */
+export interface Supply {
+  slug: string;
+  name: string;
+  description?: string;
+  images?: Image[];
+  specs?: { label: string; value: string }[];
+  unit?: string;
+  priceCents: number;
+  currency?: string;
+  maxQuantity?: number;
+  pickupAddress?: string;
+  active?: boolean;
+  stripe?: { productId?: string | null; priceId?: string | null } | null;
+}
+
+export interface SupplyInput {
+  name: string;
+  description: string;
+  images: Image[];
+  specs: { label: string; value: string }[];
+  unit: string;
+  priceCents: number;
+  maxQuantity: number;
+  pickupAddress: string;
+  active: boolean;
 }
 
 export interface Order {
@@ -467,6 +495,9 @@ export const api = {
     request<{ message: OrderMessage }>("POST", `${site(siteId)}/orders/${encodeURIComponent(id)}/messages`, { subject, body }),
   updateOrder: (siteId: string, id: string, details: OrderDetails) =>
     request<void>("PUT", `${site(siteId)}/orders/${encodeURIComponent(id)}`, { details }),
+  supplies: (siteId: string) => request<{ supplies: Supply[]; stripeConfigured: boolean }>("GET", `${site(siteId)}/supplies`),
+  saveSupply: (siteId: string, slug: string, supply: SupplyInput) =>
+    request<{ supply: Supply }>("PUT", `${site(siteId)}/supplies/${encodeURIComponent(slug)}`, { supply }),
   /** Page views of every painting and print, by slug. */
   views: (siteId: string) => request<{ artworks: Record<string, ViewCounts>; prints: Record<string, ViewCounts> }>("GET", `${site(siteId)}/views`),
   /** The home page cover pictures, in order (an empty list removes the cover). */

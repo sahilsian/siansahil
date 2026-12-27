@@ -90,6 +90,9 @@ pub async fn put(
     if doc_type == DocType::Print {
         return Err(ApiError::BadRequest("Prints are edited from the Prints page.".into()));
     }
+    if doc_type == DocType::Supply {
+        return Err(ApiError::BadRequest("Shop items are edited from the Shop page.".into()));
+    }
 
     let mut tx = pool.begin().await?;
     let current: Option<(Value, i32)> = sqlx::query_as(

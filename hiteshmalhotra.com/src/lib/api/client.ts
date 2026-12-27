@@ -98,6 +98,24 @@ export function recordView(kind: "artwork" | "print", slug: string): void {
     }).catch(() => {});
 }
 
+/** Start a Stripe checkout for `quantity` of a shop item (e.g. spindles, picked up). */
+export async function startSupplyCheckout(slug: string, quantity: number): Promise<string> {
+    const { baseUrl, tenantId } = config();
+    const response = await fetch(
+        `${baseUrl}/api/v1/checkout/${encodeURIComponent(tenantId)}/supplies/${encodeURIComponent(slug)}`,
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ quantity }),
+        },
+    );
+    const body = (await response.json().catch(() => ({}))) as { url?: string; message?: string };
+    if (!response.ok || !body.url) {
+        throw new Error(body.message ?? `Checkout failed (${response.status})`);
+    }
+    return body.url;
+}
+
 /** Start a Stripe checkout for an original painting. Resolves to the checkout page's url. */
 export async function startOriginalCheckout(slug: string): Promise<string> {
     const { baseUrl, tenantId } = config();

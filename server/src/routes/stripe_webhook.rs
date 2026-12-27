@@ -51,6 +51,14 @@ pub async fn receive(
 
     let kind = event["type"].as_str().unwrap_or_default();
     let session = &event["data"]["object"];
+    // Sites can share one Stripe account, so every site's endpoint hears every sale: only
+    // handle this site's own (their checkouts and payment links name the site).
+    if let Some(site) = session["metadata"]["tenant"].as_str() {
+        if site != tenant.as_ref() {
+            tracing::info!(other = site, "Ignored another site's checkout");
+            return Ok(HttpResponse::Ok().json(json!({ "received": true })));
+        }
+    }
     let paid = session["payment_status"].as_str() == Some("paid");
     match kind {
         "checkout.session.completed" | "checkout.session.async_payment_succeeded" if paid => {
@@ -78,6 +86,9 @@ async fn handle_paid_checkout(
 ) -> Result<(), ApiError> {
     if let Some(slug) = session["metadata"]["original"].as_str() {
         return handle_paid_original(pool, email_client, config, tenant, session, slug).await;
+    }
+    if let Some(slug) = session["metadata"]["supply"].as_str() {
+        return handle_paid_supply(pool, email_client, config, tenant, session, slug).await;
     }
     let mut tx = pool.begin().await?;
     // Which print: the payment link it was bought through, else the link's metadata.
@@ -224,6 +235,37 @@ async fn handle_paid_original(
     Ok(())
 }
 
+/// Supplies paid for (e.g. 120 spindles): record the order (under `supply:{slug}`), to be
+/// picked up at the supply's address.
+async fn handle_paid_supply(
+    pool: &PgPool,
+    email_client: &EmailClient,
+    config: &DashboardConfig,
+    tenant: &TenantId,
+    session: &Value,
+    slug: &str,
+) -> Result<(), ApiError> {
+    let supply = match get_document(pool, tenant, DocType::Supply, slug).await? {
+        DocumentLookup::Found(doc) => Some(doc),
+        _ => None,
+    };
+    let name = supply.as_ref().map(crate::dashboard::supplies::order_name).unwrap_or_else(|| format!("{slug} (no longer on the site)"));
+    let Some(mut order) = NewOrder::from_session(session, Some(format!("supply:{slug}")), name) else {
+        return Err(ApiError::BadRequest("Checkout session without an id.".into()));
+    };
+    let pickup = supply.as_ref().and_then(|d| d["pickupAddress"].as_str()).unwrap_or("the yard");
+    order.shipping_method = Some(format!("Pickup at {pickup}"));
+    let Some(order_id) = record_order(pool, tenant, &order).await? else {
+        tracing::info!(session = %order.stripe_session_id, "Checkout already recorded");
+        return Ok(());
+    };
+    tracing::info!(order = %order_id, supply = %slug, quantity = order.quantity, "Supply order recorded");
+    if let Err(e) = notify_owner(pool, email_client, config, tenant, &order).await {
+        tracing::info!(error = %e, "Recorded a supply order; no notification email sent");
+    }
+    Ok(())
+}
+
 fn money(cents: i64, currency: &str) -> String {
     format!("${}.{:02} {}", cents / 100, cents % 100, currency.to_uppercase())
 }
@@ -247,11 +289,18 @@ async fn notify_owner(
 
     let subject = format!("New order: {}", order.print_name);
     let original = order.print_slug.as_deref().is_some_and(|s| s.starts_with("original:"));
+    let supply = order.print_slug.as_deref().is_some_and(|s| s.starts_with("supply:"));
     let address = order.shipping_address.as_ref().map(address_lines).unwrap_or_else(|| "(none given)".into());
     let mut lines = vec![
-        if original { format!("You sold an original: {}", order.print_name) } else { format!("You sold a print: {}", order.print_name) },
+        if original {
+            format!("You sold an original: {}", order.print_name)
+        } else if supply {
+            format!("New order: {}", order.print_name)
+        } else {
+            format!("You sold a print: {}", order.print_name)
+        },
         String::new(),
-        if original { "It's now shown as Sold on your website.".to_string() } else { format!("Copies: {}", order.quantity) },
+        if original { "It's now shown as Sold on your website.".to_string() } else { format!("Quantity: {}", order.quantity) },
         format!("Total paid: {}", money(order.amount_total_cents, &order.currency)),
     ];
     if order.shipping_cents > 0 {

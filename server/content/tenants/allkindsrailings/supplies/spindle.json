@@ -1,0 +1,14 @@
+{
+  "$type": "supply",
+  "slug": "spindle",
+  "name": "Railing spindle",
+  "description": "",
+  "images": [],
+  "specs": [],
+  "unit": "spindle",
+  "priceCents": 1199,
+  "currency": "cad",
+  "maxQuantity": 1000,
+  "pickupAddress": "7047 149 St, Surrey, BC",
+  "active": true
+}

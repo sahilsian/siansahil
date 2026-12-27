@@ -41,7 +41,9 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
         .route("/{tenant_id}/forms/{id}", web::get().to(get_form))
         .route("/{tenant_id}/prints", web::get().to(list_prints))
         .route("/{tenant_id}/prints/{slug}", web::get().to(get_print))
-        .route("/{tenant_id}/drops/{slug}", web::get().to(get_drop));
+        .route("/{tenant_id}/drops/{slug}", web::get().to(get_drop))
+        .route("/{tenant_id}/supplies", web::get().to(list_supplies))
+        .route("/{tenant_id}/supplies/{slug}", web::get().to(get_supply));
 }
 
 fn parse_tenant(raw: &str) -> Result<TenantId, ApiError> {
@@ -86,6 +88,26 @@ pub async fn get_drop(path: web::Path<(String, String)>, pool: web::Data<PgPool>
     let drop = fetch(&pool, &tenant, DocType::Drop, slug.as_ref()).await?;
     let products = list_documents(&pool, &tenant, DocType::Product).await?;
     Ok(ok(crate::dashboard::drops::public_drop(&drop, &products)))
+}
+
+/// The site's supplies on sale (e.g. spindles), without their Stripe ids.
+pub async fn list_supplies(tenant_id: web::Path<String>, pool: web::Data<PgPool>) -> Result<HttpResponse, ApiError> {
+    let tenant = parse_tenant(&tenant_id)?;
+    let supplies = list_documents(&pool, &tenant, DocType::Supply).await?;
+    let public: Vec<Value> = supplies
+        .iter()
+        .filter(|s| s["active"].as_bool().unwrap_or(false))
+        .map(crate::dashboard::supplies::public_supply)
+        .collect();
+    Ok(ok(Value::Array(public)))
+}
+
+/// One supply (even while switched off, so its page can say it isn't available).
+pub async fn get_supply(path: web::Path<(String, String)>, pool: web::Data<PgPool>) -> Result<HttpResponse, ApiError> {
+    let tenant = parse_tenant(&path.0)?;
+    let slug = parse_key(&path.1)?;
+    let supply = fetch(&pool, &tenant, DocType::Supply, slug.as_ref()).await?;
+    Ok(ok(crate::dashboard::supplies::public_supply(&supply)))
 }
 
 /// The page, plus any forms/collections its blocks reference under

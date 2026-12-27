@@ -45,7 +45,8 @@
     "items": "projects"
   },
   "features": {
-    "prints": false
+    "prints": false,
+    "shop": true
   },
   "seo": {
     "siteName": "All Kinds Railings",
@@ -73,6 +74,10 @@
     "header": {
       "title": "All Kinds Railings",
       "items": [
+        {
+          "label": "Shop spindles",
+          "to": "/shop/spindle"
+        },
         {
           "label": "Projects",
           "to": "/#projects"

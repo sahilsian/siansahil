@@ -2,6 +2,8 @@
 //!   POST /api/v1/checkout/{tenantId}/prints/{slug}   { "quantity": 2 }  →  { "url": "https://checkout.stripe.com/..." }
 //! and from an artwork page (Buy original):
 //!   POST /api/v1/checkout/{tenantId}/originals/{slug}                     →  { "url": "https://checkout.stripe.com/..." }
+//! and from a supply's page (e.g. spindles, picked up at the yard; tax added by Stripe Tax):
+//!   POST /api/v1/checkout/{tenantId}/supplies/{slug} { "quantity": 120 }  →  { "url": "https://checkout.stripe.com/..." }
 //! and its thank-you page:
 //!   GET  /api/v1/checkout/{tenantId}/sessions/{sessionId}  →  the order confirmation
 //!
@@ -64,7 +66,7 @@ pub async fn print_checkout(
         None
     };
     let hold_id = hold.map(|id| id.to_string());
-    let item = CheckoutItem { kind: "print", slug: slug.as_ref(), back_path: format!("/prints/{}", slug.as_ref()) };
+    let item = CheckoutItem { kind: "print", slug: slug.as_ref(), back_path: format!("/prints/{}", slug.as_ref()), pickup: false };
     let result = open_checkout(&pool, &tenant, &item, &account, &price_id, body.quantity, hold_id.as_deref()).await;
     if result.is_err() {
         // No checkout opened: let the copies go straight away.
@@ -136,6 +138,9 @@ struct CheckoutItem<'a> {
     kind: &'static str,
     slug: &'a str,
     back_path: String,
+    /// Picked up, not shipped: no shipping options or address; a phone number and billing
+    /// address instead, and Stripe Tax adds the tax.
+    pickup: bool,
 }
 
 /// Reservations for originals share the prints' table, keyed apart from any print.
@@ -171,7 +176,7 @@ pub async fn original_checkout(
     }
 
     let hold = hold_original(&pool, &tenant, slug.as_ref()).await?.to_string();
-    let checkout = CheckoutItem { kind: "original", slug: slug.as_ref(), back_path: format!("/products/{}", slug.as_ref()) };
+    let checkout = CheckoutItem { kind: "original", slug: slug.as_ref(), back_path: format!("/products/{}", slug.as_ref()), pickup: false };
     let result = open_checkout(&pool, &tenant, &checkout, &account, &item.stripe_price_id, 1, Some(&hold)).await;
     if result.is_err() {
         release_hold(pool.get_ref(), &tenant, &hold).await?;
@@ -210,6 +215,39 @@ async fn hold_original(pool: &PgPool, tenant: &TenantId, slug: &str) -> Result<u
     Ok(id)
 }
 
+/// POST /api/v1/checkout/{tenantId}/supplies/{slug} { quantity } → { url }: buy that many of a
+/// supply (e.g. spindles) at its price, tax added at checkout, picked up at its address.
+#[tracing::instrument(name = "Supply checkout", skip(pool, stripe))]
+pub async fn supply_checkout(
+    path: web::Path<(String, String)>,
+    body: web::Json<CheckoutRequest>,
+    pool: web::Data<PgPool>,
+    stripe: web::Data<Stripe>,
+) -> Result<HttpResponse, ApiError> {
+    let tenant = TenantId::parse(&path.0).map_err(ApiError::BadRequest)?;
+    let slug = DocumentKey::parse(&path.1).map_err(ApiError::BadRequest)?;
+    let supply = match get_document(&pool, &tenant, DocType::Supply, slug.as_ref()).await? {
+        DocumentLookup::Found(doc) => doc,
+        DocumentLookup::TenantNotFound => return Err(ApiError::TenantNotFound),
+        DocumentLookup::DocumentNotFound => return Err(ApiError::NotFound("item", slug.as_ref().into())),
+    };
+    let unavailable = || ApiError::Conflict("This can't be bought online right now.".into());
+    if !supply["active"].as_bool().unwrap_or(false) {
+        return Err(unavailable());
+    }
+    let account = stripe.account(&tenant).filter(|a| !a.is_offline()).ok_or_else(unavailable)?;
+    let price_id = crate::dashboard::supplies::SupplyStripe::from_supply(&supply)
+        .price_id
+        .filter(|id| !account.is_stale_id(id))
+        .ok_or_else(unavailable)?;
+    let max = supply["maxQuantity"].as_i64().unwrap_or(i64::from(crate::dashboard::supplies::DEFAULT_MAX_QUANTITY));
+    check_quantity(body.quantity, max)?;
+    let item = CheckoutItem { kind: "supply", slug: slug.as_ref(), back_path: format!("/shop/{}", slug.as_ref()), pickup: true };
+    let url = open_checkout(&pool, &tenant, &item, &account, &price_id, body.quantity, None).await?;
+    tracing::info!(quantity = body.quantity, "Supply checkout started");
+    Ok(HttpResponse::Ok().json(json!({ "url": url })))
+}
+
 /// The Stripe checkout page for `quantity` of an item; `hold` rides along in its metadata so
 /// the webhook can end the hold when it's paid or expires.
 async fn open_checkout(
@@ -232,10 +270,14 @@ async fn open_checkout(
     let success = success_url(&base);
     let cancel = format!("{base}{}", item.back_path);
     let currency = currency_of(&site);
-    // Every shipping option the site offers (e.g. shipping, hand delivery, pickup).
-    let shipping: Vec<String> =
-        shipping_rate_ids(&site, &currency).into_iter().filter(|id| !account.is_stale_id(id)).collect();
-    let countries = shipping_countries(&site);
+    // Every shipping option the site offers (e.g. shipping, hand delivery, pickup), unless
+    // it's picked up.
+    let shipping: Vec<String> = if item.pickup {
+        Vec::new()
+    } else {
+        shipping_rate_ids(&site, &currency).into_iter().filter(|id| !account.is_stale_id(id)).collect()
+    };
+    let countries = if item.pickup { Vec::new() } else { shipping_countries(&site) };
     let branding = checkout_branding(&site);
     let mut metadata = vec![("tenant", tenant.as_ref()), (item.kind, item.slug)];
     if let Some(hold) = hold {
@@ -253,6 +295,9 @@ async fn open_checkout(
             metadata: &metadata,
             branding: Some(&branding),
             expires_at: Some(chrono::Utc::now().timestamp() + CHECKOUT_MINUTES * 60),
+            automatic_tax: item.pickup,
+            collect_phone: item.pickup,
+            collect_billing_address: item.pickup,
         })
         .await
         .map_err(|e| {
@@ -316,7 +361,19 @@ pub async fn order_confirmation(
         },
         None => None,
     };
+    // Building supplies (e.g. spindles), picked up at the yard.
+    let supply = match session["metadata"]["supply"].as_str() {
+        Some(slug) => match get_document(&pool, &tenant, DocType::Supply, slug).await? {
+            DocumentLookup::Found(doc) => Some(doc),
+            _ => None,
+        },
+        None => None,
+    };
     let item = match (&print, &original) {
+        _ if supply.is_some() => {
+            let doc = supply.as_ref().expect("checked");
+            json!({ "slug": doc["slug"], "name": crate::dashboard::supplies::order_name(doc), "image": doc["images"].get(0).cloned().unwrap_or(Value::Null), "supply": true })
+        }
         (_, Some(product)) => json!({
             "slug": product["slug"],
             "name": original_name(product),
@@ -344,9 +401,10 @@ pub async fn order_confirmation(
         },
         None => None,
     };
-    let (shipping_method, shipping_description) = match shipping {
-        Some(s) => (Some(s.label), s.description),
-        None => (None, None),
+    let (shipping_method, shipping_description) = match (shipping, &supply) {
+        (_, Some(doc)) => (Some("Pickup".to_string()), doc["pickupAddress"].as_str().map(str::to_string)),
+        (Some(s), _) => (Some(s.label), s.description),
+        (None, None) => (None, None),
     };
     let status = session["payment_status"].as_str().unwrap_or_default();
     let reference: String = order.stripe_session_id.chars().rev().take(8).collect::<Vec<_>>().into_iter().rev().collect();

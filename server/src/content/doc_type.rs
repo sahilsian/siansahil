@@ -10,6 +10,8 @@ pub enum DocType {
     Print,
     /// A print drop: a title and the gallery items in it (the website's Drops page).
     Drop,
+    /// Building supplies sold by the unit (e.g. spindles), picked up at the yard.
+    Supply,
 }
 
 impl DocType {
@@ -23,7 +25,8 @@ impl DocType {
             "form" => Ok(DocType::Form),
             "print" => Ok(DocType::Print),
             "drop" => Ok(DocType::Drop),
-            other => Err(format!("'{other}' is not a document type (site, page, product, collection, form, print, drop)")),
+            "supply" => Ok(DocType::Supply),
+            other => Err(format!("'{other}' is not a document type (site, page, product, collection, form, print, drop, supply)")),
         }
     }
 
@@ -36,6 +39,7 @@ impl DocType {
             DocType::Form => "form",
             DocType::Print => "print",
             DocType::Drop => "drop",
+            DocType::Supply => "supply",
         }
     }
 
@@ -49,6 +53,7 @@ impl DocType {
             DocType::Form => Some("forms"),
             DocType::Print => Some("prints"),
             DocType::Drop => Some("drops"),
+            DocType::Supply => Some("supplies"),
         }
     }
 }

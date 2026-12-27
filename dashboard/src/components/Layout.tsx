@@ -47,10 +47,10 @@ function useNavItems() {
   const main: NavItem[] = [];
   if (pages.has("home")) main.push({ to: "/home", label: "Home", icon: Home });
   if (pages.has("products") || hasProducts) main.push({ to: "/gallery", label: terms.isArt ? "Gallery" : terms.Items, icon: ImageIcon });
-  if ((pages.has("products") || hasProducts) && terms.prints) {
-    main.push({ to: "/prints", label: "Prints", icon: ShoppingBag });
-    main.push({ to: "/orders", label: "Orders", icon: Package });
-  }
+  if ((pages.has("products") || hasProducts) && terms.prints) main.push({ to: "/prints", label: "Prints", icon: ShoppingBag });
+  // A shop (items sold by the unit, e.g. spindles), for sites that have one.
+  if (site.features?.shop) main.push({ to: "/shop", label: "Shop", icon: ShoppingBag });
+  if (((pages.has("products") || hasProducts) && terms.prints) || site.features?.shop) main.push({ to: "/orders", label: "Orders", icon: Package });
   if ((pages.has("products") || hasProducts) && terms.isArt) main.push({ to: "/drops", label: "Drops", icon: MapIcon });
   if ((pages.has("products") || hasProducts) && terms.isArt) main.push({ to: "/social", label: "Social posts", icon: Share2 });
   if (pages.has("about")) main.push({ to: "/about", label: "About", icon: Info });

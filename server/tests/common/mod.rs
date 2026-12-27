@@ -174,5 +174,12 @@ pub async fn configure_database(config: &DatabaseSettings) -> PgPool {
 
     let pool = PgPool::connect_with(config.connect_options()).await.expect("Failed to connect to Postgres");
     sqlx::migrate!("./migrations").run(&pool).await.expect("Failed to migrate the database");
+    // Some migrations add real sites to production (e.g. All Kinds Railings); tests start
+    // from an empty database, so take those out again.
+    sqlx::query("DELETE FROM tenants WHERE id = ANY($1)")
+        .bind(&["allkindsrailings"][..])
+        .execute(&pool)
+        .await
+        .expect("Failed to clear sites added by migrations");
     pool
 }
