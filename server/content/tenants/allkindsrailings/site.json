@@ -5,7 +5,6 @@
   "locale": "en-CA",
   "currency": "CAD",
   "contact": {
-    "email": "quotes@allkindsrailings.ca",
     "phone": "(604) 725-3132"
   },
   "social": {},
@@ -104,10 +103,6 @@
               "to": "tel:+16047253132"
             },
             {
-              "label": "quotes@allkindsrailings.ca",
-              "to": "mailto:quotes@allkindsrailings.ca"
-            },
-            {
               "label": "Free quote",
               "to": "/#quote"
             }
@@ -179,7 +174,6 @@
   },
   "integrations": {
     "email": {
-      "recipient": "quotes@allkindsrailings.ca",
       "fromName": "All Kinds Railings"
     },
     "googleAds": {
