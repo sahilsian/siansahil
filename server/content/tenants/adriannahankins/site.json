@@ -91,6 +91,10 @@
         {
           "label": "about.",
           "to": "/about"
+        },
+        {
+          "to": "/faq",
+          "label": "faq."
         }
       ]
     },
@@ -120,6 +124,14 @@
               "label": "instagram.",
               "to": "https://www.instagram.com/adrianna.hankins/",
               "external": true
+            },
+            {
+              "to": "/faq",
+              "label": "faq."
+            },
+            {
+              "to": "/privacy-policy",
+              "label": "privacy policy."
             }
           ]
         }
@@ -138,9 +150,21 @@
   },
   "store": {
     "printSizes": [
-      { "id": "8-x-10-in", "label": "Budget · 8 x 10 in", "priceCents": 3000 },
-      { "id": "16-x-20-in", "label": "Gift · 16 x 20 in", "priceCents": 8500 },
-      { "id": "24-x-36-in", "label": "Statement · 24 x 36 in", "priceCents": 18000 }
+      {
+        "id": "8-x-10-in",
+        "label": "Budget · 8 x 10 in",
+        "priceCents": 3000
+      },
+      {
+        "id": "16-x-20-in",
+        "label": "Gift · 16 x 20 in",
+        "priceCents": 8500
+      },
+      {
+        "id": "24-x-36-in",
+        "label": "Statement · 24 x 36 in",
+        "priceCents": 18000
+      }
     ]
   },
   "labels": {

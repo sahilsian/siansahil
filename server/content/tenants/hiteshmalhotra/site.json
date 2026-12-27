@@ -88,6 +88,14 @@
         {
           "label": "Inquire",
           "to": "/inquire"
+        },
+        {
+          "to": "/faq",
+          "label": "FAQ"
+        },
+        {
+          "to": "/contact",
+          "label": "Contact"
         }
       ]
     },
@@ -112,6 +120,18 @@
             {
               "label": "Inquire",
               "to": "/inquire"
+            },
+            {
+              "to": "/faq",
+              "label": "FAQ"
+            },
+            {
+              "to": "/contact",
+              "label": "Contact"
+            },
+            {
+              "to": "/privacy-policy",
+              "label": "Privacy Policy"
             }
           ]
         }

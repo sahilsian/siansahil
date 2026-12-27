@@ -1,0 +1,28 @@
+{
+  "seo": {
+    "title": "FAQ — Adrianna Hankins",
+    "description": "Answers to common questions."
+  },
+  "slug": "faq",
+  "$type": "page",
+  "blocks": [
+    {
+      "type": "faq",
+      "categories": [
+        {
+          "items": [
+            {
+              "answer": "Send a message through the [contact form](/contact).",
+              "question": "How do I get in touch?"
+            }
+          ],
+          "title": "General"
+        }
+      ]
+    }
+  ],
+  "layout": {
+    "title": "FAQ",
+    "description": "Answers to common questions."
+  }
+}

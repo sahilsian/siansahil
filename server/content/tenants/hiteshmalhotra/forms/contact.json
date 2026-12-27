@@ -1,0 +1,43 @@
+{
+  "id": "contact",
+  "$type": "form",
+  "title": "Contact",
+  "fields": [
+    {
+      "id": "name",
+      "name": "Name",
+      "metadata": {
+        "fieldType": "text"
+      },
+      "required": true,
+      "placeholder": "Your full name"
+    },
+    {
+      "id": "email",
+      "name": "Email",
+      "metadata": {
+        "fieldType": "email"
+      },
+      "required": true,
+      "placeholder": "you@example.com"
+    },
+    {
+      "id": "message",
+      "name": "Message",
+      "metadata": {
+        "fieldType": "textarea"
+      },
+      "required": true,
+      "placeholder": "Your message"
+    },
+    {
+      "id": "submit",
+      "name": "Send",
+      "metadata": {
+        "fieldType": "submit"
+      }
+    }
+  ],
+  "description": "For any questions, send Hitesh a message using the form below.",
+  "successMessage": "Thank you! Hitesh will be in touch soon."
+}

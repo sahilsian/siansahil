@@ -1,0 +1,14 @@
+{
+  "seo": {
+    "title": "Contact — Hitesh Malhotra",
+    "description": "Send Hitesh Malhotra a message."
+  },
+  "slug": "contact",
+  "$type": "page",
+  "blocks": [
+    {
+      "type": "form",
+      "formId": "contact"
+    }
+  ]
+}

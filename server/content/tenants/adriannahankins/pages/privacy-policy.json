@@ -1,0 +1,18 @@
+{
+  "seo": {
+    "title": "Privacy Policy — Adrianna Hankins",
+    "description": "What information this site collects, how it's used, and who it's shared with."
+  },
+  "slug": "privacy-policy",
+  "$type": "page",
+  "blocks": [
+    {
+      "body": "This policy explains what information adriannahankins.com collects, how it's used, and who it's shared with.\n\n### Information We Collect\n\n- **Mailing list:** your email address, if you sign up.\n- **Messages:** your name, email, message and any files you attach, if you use a contact or inquiry form.\n- **Orders:** if you buy something, your name, email, phone number and shipping address. Card details are handled by Stripe and never reach this site.\n- **Page views:** how many times each page is viewed, without recording anything about who viewed it.\n\nWe don't use cookies or advertising trackers.\n\n### How We Use Your Information\n\nYour information is used only to send you updates you asked for, to answer your messages, and to fulfil and support your orders (and for our business records). We do not sell or rent your information to anyone.\n\n### Payments Through Stripe\n\nPayments happen on Stripe's secure checkout. Stripe's privacy policy is at [stripe.com/privacy](https://stripe.com/privacy).\n\n### Email Delivery\n\nEmails (mailing list updates, replies and order messages) are delivered by Resend, which processes your email address and the message only to deliver it.\n\n### Your Rights\n\nYou can unsubscribe from the mailing list at any time using the link in any email, or ask to see, correct or delete your information by emailing adrihankins@gmail.com.\n\n### Changes to This Policy\n\nIf this policy changes, this page will be updated.\n\n### Contact\n\n[adrihankins@gmail.com](mailto:adrihankins@gmail.com)",
+      "type": "richText"
+    }
+  ],
+  "layout": {
+    "title": "Privacy Policy",
+    "description": ""
+  }
+}
