@@ -3,6 +3,7 @@ import { ChevronDown } from "lucide-react";
 import type { FaqBlock, FaqCategory } from "@/lib/api/types.ts";
 import RichText from "@/components/richText";
 import { getFontStyles } from "@/components/typography/fonts.ts";
+import Typography from "@/components/typography";
 
 /** The block's categories; an older single list of questions is one unnamed category. */
 export const faqCategories = (block: FaqBlock): FaqCategory[] =>
@@ -20,6 +21,7 @@ const Faq = ({ block }: { block: FaqBlock }) => {
 
     return (
         <div className={"max-w-[47.5rem] flex flex-col gap-6"}>
+            {block.title?.trim() && <Typography level={"2"} value={block.title} />}
             {categories.length > 1 && (
                 <div className={"flex flex-wrap gap-2"} role="tablist" aria-label="Question categories">
                     {categories.map((category, i) => {

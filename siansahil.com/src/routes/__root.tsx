@@ -16,6 +16,7 @@ import RouterSync from "@/components/routerSync"
 import { SiteProvider } from "@/contexts/site/siteContext.tsx"
 import { themeCss, themeFontStylesheet } from "@/lib/theme.ts"
 import type { SiteDoc } from "@/lib/api/types.ts"
+import { googleAdsOf, gtagBootstrap } from "@/lib/analytics.ts";
 import type { FormProps } from "@/hooks/useFormControl.ts"
 
 interface LoaderData {
@@ -129,6 +130,13 @@ function RootDocument({ children }: { children: React.ReactNode }) {
             <HeadContent />
             {/* Tenant theme: colours and fonts as CSS variables (src/lib/theme.ts). */}
             <style>{themeCss(site)}</style>
+            {/* Google Ads conversion tracking, only for sites that set it up. */}
+            {googleAdsOf(site) && (
+                <>
+                    <script async src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(googleAdsOf(site)!.id)}`} />
+                    <script dangerouslySetInnerHTML={{ __html: `${gtagBootstrap(googleAdsOf(site)!.id)}window.__googleAds=${JSON.stringify(googleAdsOf(site))};` }} />
+                </>
+            )}
         </head>
 
         <SiteProvider site={site}>

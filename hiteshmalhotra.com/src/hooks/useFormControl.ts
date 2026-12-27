@@ -6,6 +6,7 @@
 
 import {StrapiImage} from "@/components/image";
 import { submitForm } from "@/lib/data/mutations/mutations";
+import { trackLeadConversion } from "@/lib/analytics.ts";
 import {useEffect, useReducer} from "react";
 
 // Form
@@ -592,6 +593,8 @@ export const useFormControl = ({formSchema, initialValues, submit}:FormControlPr
                     }
 
                     if (succeeded) {
+                        // A lead, for sites that track Google Ads conversions.
+                        if (!submit) trackLeadConversion()
                         dispatch({ type: ACTIONS_LIST.SET_SUCCESS })
                     } else {
                         throw new Error('Submission failed')

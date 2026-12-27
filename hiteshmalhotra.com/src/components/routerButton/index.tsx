@@ -3,6 +3,7 @@ import Typography from "../typography";
 import { ButtonType, getButtonType } from "./button";
 import { Link } from "@tanstack/react-router";
 import {useAppState} from "@/hooks/useAppState.ts";
+import {isPlainHref} from "@/lib/links.ts";
 
 export interface ButtonData {
     id: number;
@@ -40,6 +41,16 @@ const Button = ({ button, onClick, disabled }: Props) => {
                 {icon && <Icon size={icon.size} icon={icon.component} />}
                 <Typography button={variant === "primary"} level="button" value={label} className={disabled ? "!cursor-not-allowed" : ""} />
             </button>
+        );
+    }
+
+    // Phone, email, or a section of a page ("#quote"): a plain link, opened in place.
+    if (route && isPlainHref(route)) {
+        return (
+            <a href={route} className={`${classes} ${ctx.isProcessing && "bg-[var(--color-disabled)] text-[var(--color-muted)]"}`}>
+                {icon && <Icon size={icon.size} icon={icon.component} />}
+                <Typography button={variant === "primary"} level="button" value={label} />
+            </a>
         );
     }
 

@@ -1,5 +1,6 @@
 import {Link} from "@tanstack/react-router";
 import Typography from "@/components/typography";
+import {isPlainHref} from "@/lib/links.ts";
 
 export interface MenuItemProps {
     id: number;
@@ -13,6 +14,18 @@ const MenuItem = ({displayName, slug, lg, search}:MenuItemProps) => {
 
     // Full URLs (e.g. Instagram) open in a new tab; on phones the https link
     // hands off to the installed app instead of the mobile site.
+    // Phone, email and jumps to a section of a page: plain links, opened in place.
+    if (isPlainHref(slug)) {
+        return (
+            <div>
+                <a href={slug}>
+                    <Typography underline={lg} level={lg ? "4" :"button"} value={displayName}>
+                    </Typography>
+                </a>
+            </div>
+        )
+    }
+
     if (slug.startsWith("http")) {
         return (
             <div>

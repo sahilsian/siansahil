@@ -1,0 +1,92 @@
+{
+  "$type": "form",
+  "id": "quote",
+  "title": "Get a free quote",
+  "description": "",
+  "successMessage": "Thank you! We'll be in touch within 24 hours.",
+  "fields": [
+    {
+      "id": "name",
+      "name": "Full name",
+      "placeholder": "Your name",
+      "required": true,
+      "metadata": {
+        "fieldType": "text"
+      }
+    },
+    {
+      "id": "phone",
+      "name": "Phone",
+      "placeholder": "(604) 555-0123",
+      "required": true,
+      "metadata": {
+        "fieldType": "tel"
+      }
+    },
+    {
+      "id": "email",
+      "name": "Email",
+      "placeholder": "you@example.com",
+      "required": true,
+      "metadata": {
+        "fieldType": "email"
+      }
+    },
+    {
+      "id": "city",
+      "name": "City",
+      "placeholder": "Surrey, Langley, Coquitlam…",
+      "required": true,
+      "metadata": {
+        "fieldType": "text"
+      }
+    },
+    {
+      "id": "railing",
+      "name": "Railing type",
+      "options": [
+        "Deck",
+        "Staircase",
+        "Balcony",
+        "Fence",
+        "Commercial",
+        "Other"
+      ],
+      "required": true,
+      "metadata": {
+        "fieldType": "dropdown"
+      }
+    },
+    {
+      "id": "material",
+      "name": "Material",
+      "options": [
+        "Wood",
+        "Glass",
+        "Metal",
+        "Mixed",
+        "Not sure"
+      ],
+      "required": false,
+      "metadata": {
+        "fieldType": "dropdown"
+      }
+    },
+    {
+      "id": "message",
+      "name": "Project details",
+      "placeholder": "Size, timeline, anything we should know (optional)",
+      "required": false,
+      "metadata": {
+        "fieldType": "textarea"
+      }
+    },
+    {
+      "id": "submit",
+      "name": "Get my free quote",
+      "metadata": {
+        "fieldType": "submit"
+      }
+    }
+  ]
+}

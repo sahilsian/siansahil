@@ -45,7 +45,7 @@ function HomePage() {
             {page.cover && <CoverHero cover={page.cover} />}
             {rest.length > 0 && (
                 <div className={"px-6 lg:px-22 pb-22"}>
-                    <PageBlocks blocks={rest} colHeight={"screen"} />
+                    <PageBlocks blocks={rest} colHeight={"screen"} forms={page.included?.forms ?? {}} />
                 </div>
             )}
         </div>

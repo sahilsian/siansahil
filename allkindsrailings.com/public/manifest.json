@@ -1,0 +1,9 @@
+{
+  "short_name": "All Kinds Railings",
+  "name": "All Kinds Railings",
+  "icons": [{ "src": "favicon.svg", "type": "image/svg+xml", "sizes": "any" }],
+  "start_url": ".",
+  "display": "standalone",
+  "theme_color": "#B0182B",
+  "background_color": "#FFFFFF"
+}

@@ -1,0 +1,18 @@
+{
+  "$type": "page",
+  "slug": "privacy-policy",
+  "seo": {
+    "title": "Privacy Policy",
+    "description": "What information this site collects, how it's used, and who it's shared with."
+  },
+  "layout": {
+    "title": "Privacy Policy",
+    "description": ""
+  },
+  "blocks": [
+    {
+      "type": "richText",
+      "body": "This policy explains what information allkindsrailings.ca collects, how it's used, and who it's shared with.\n\n### Information We Collect\n\n- **Quote requests:** your name, phone number, email, city and project details, when you send the quote form.\n- **Page views:** how many times pages are viewed, without recording anything about who viewed them.\n- **Advertising:** we use Google Ads conversion tracking, which uses cookies to tell us when a quote request came from one of our ads.\n\n### How We Use Your Information\n\nQuote requests are used only to contact you about your project. We do not sell or rent your information to anyone.\n\n### Email Delivery\n\nEmails about your quote are delivered by Resend, which processes your email address and the message only to deliver it.\n\n### Your Rights\n\nYou can ask to see, correct or delete your information at any time by emailing quotes@allkindsrailings.ca.\n\n### Changes to This Policy\n\nIf this policy changes, this page will be updated.\n\n### Contact\n\n[quotes@allkindsrailings.ca](mailto:quotes@allkindsrailings.ca)"
+    }
+  ]
+}

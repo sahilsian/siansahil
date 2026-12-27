@@ -1,14 +1,16 @@
-import type { Block } from "@/lib/api/types.ts";
+import type { Block, FormDoc } from "@/lib/api/types.ts";
 import Image from "@/components/image";
 import RichText from "@/components/richText";
 import Col from "@/components/col";
 import Faq from "@/components/faq";
+import ProjectGallery from "@/components/projectGallery";
+import LeadForm from "@/components/leadForm";
 
 /**
  * Renders the content blocks of a page document (inside PageLayout, or under the
  * home page's hero). colHeight: Col blocks' height when they don't set one.
  */
-const PageBlocks = ({ blocks, colHeight = "auto" }: { blocks: Block[]; colHeight?: "screen" | "auto" }) => (
+const PageBlocks = ({ blocks, colHeight = "auto", forms = {} }: { blocks: Block[]; colHeight?: "screen" | "auto"; /** The page's forms (page.included.forms), for form blocks. */ forms?: Record<string, FormDoc> }) => (
     <div className={"flex flex-col gap-10"}>
         {blocks.map((block, index) => {
             switch (block.type) {
@@ -30,7 +32,26 @@ const PageBlocks = ({ blocks, colHeight = "auto" }: { blocks: Block[]; colHeight
                     );
                 }
                 case "faq":
-                    return <Faq key={index} block={block} />;
+                    return (
+                        <section key={index} id={block.anchor || undefined} className={"scroll-mt-24"}>
+                            <Faq block={block} />
+                        </section>
+                    );
+                case "gallery":
+                    return (
+                        <section key={index} id={block.anchor || undefined} className={"scroll-mt-24"}>
+                            <ProjectGallery block={block} />
+                        </section>
+                    );
+                case "form": {
+                    const form = forms[block.formId];
+                    if (!form) return null;
+                    return (
+                        <section key={index} id={block.anchor || undefined} className={"scroll-mt-24 flex justify-center"}>
+                            <LeadForm form={form} />
+                        </section>
+                    );
+                }
                 case "richText":
                     return (
                         <div key={index} className={"max-w-[47.5rem] flex flex-col gap-4"}>
@@ -38,7 +59,7 @@ const PageBlocks = ({ blocks, colHeight = "auto" }: { blocks: Block[]; colHeight
                         </div>
                     );
                 default:
-                    // Blocks with their own routes/layouts (hero, form, collection, printClub)
+                    // Blocks with their own routes/layouts (hero, collection, printClub)
                     // aren't rendered inside a generic page.
                     return null;
             }

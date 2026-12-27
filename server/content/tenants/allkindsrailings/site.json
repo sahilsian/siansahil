@@ -1,0 +1,190 @@
+{
+  "$type": "site",
+  "name": "All Kinds Railings",
+  "url": "https://www.allkindsrailings.ca",
+  "locale": "en-CA",
+  "currency": "CAD",
+  "contact": {
+    "email": "quotes@allkindsrailings.ca",
+    "phone": "(604) 725-3132"
+  },
+  "social": {},
+  "theme": {
+    "colors": {
+      "background": "#FFFFFF",
+      "paper": "#FAF7F2",
+      "textPrimary": "#1A1414",
+      "heading": "#1A1414",
+      "textSecondary": "#5C5252",
+      "border": "#E5DCD3",
+      "hover": "#F1E6D9",
+      "menu": "#FFFFFF",
+      "nav": "#1A1414",
+      "disabled": "#ECE6E0",
+      "available": "#2F7A3B",
+      "sold": "#B0182B",
+      "highlight": "#E8C2C7",
+      "link": "#B0182B",
+      "linkHover": "#7A0F1D",
+      "buttonBackground": "#B0182B",
+      "buttonText": "#FFFFFF",
+      "buttonSecondaryBackground": "transparent",
+      "buttonSecondaryText": "#B0182B",
+      "buttonSecondaryBorder": "#B0182B",
+      "iconActive": "#E8C2C7"
+    },
+    "fonts": {
+      "body": "Inter",
+      "heading": "Playfair Display",
+      "stylesheet": "https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Playfair+Display:wght@500;700&display=swap"
+    },
+    "hero": "photo",
+    "galleryStatus": false
+  },
+  "terms": {
+    "item": "project",
+    "items": "projects"
+  },
+  "features": {
+    "prints": false
+  },
+  "seo": {
+    "siteName": "All Kinds Railings",
+    "title": "Custom Wood, Glass & Metal Railings in Surrey BC",
+    "description": "Custom wood, glass and metal railings for homes and businesses across the Lower Mainland. Free quotes.",
+    "keywords": "custom railings Surrey, glass railings, wood railings, metal railings, Lower Mainland",
+    "ogImage": {
+      "url": "/images/gallery/project-18.jpg",
+      "width": 518,
+      "height": 640,
+      "alternativeText": "Custom railing by All Kinds Railings",
+      "name": "project-18.jpg"
+    },
+    "robots": "index,follow",
+    "titleTemplate": "%s — All Kinds Railings"
+  },
+  "favicons": {
+    "png96": "/favicon.svg",
+    "svg": "/favicon.svg",
+    "ico": "/favicon.svg",
+    "appleTouch": "/favicon.svg",
+    "manifest": "/manifest.json"
+  },
+  "nav": {
+    "header": {
+      "title": "All Kinds Railings",
+      "items": [
+        {
+          "label": "Projects",
+          "to": "/#projects"
+        },
+        {
+          "label": "FAQ",
+          "to": "/#faq"
+        },
+        {
+          "label": "(604) 725-3132",
+          "to": "tel:+16047253132"
+        },
+        {
+          "label": "Free quote",
+          "to": "/#quote"
+        }
+      ]
+    },
+    "footer": {
+      "title": "All Kinds Railings",
+      "description": "Surrey, BC · Since 1993",
+      "groups": [
+        {
+          "title": "Get in touch",
+          "items": [
+            {
+              "label": "(604) 725-3132",
+              "to": "tel:+16047253132"
+            },
+            {
+              "label": "quotes@allkindsrailings.ca",
+              "to": "mailto:quotes@allkindsrailings.ca"
+            },
+            {
+              "label": "Free quote",
+              "to": "/#quote"
+            }
+          ]
+        },
+        {
+          "title": "",
+          "items": [
+            {
+              "label": "Privacy Policy",
+              "to": "/privacy-policy"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "labels": {
+    "back": "Back",
+    "search": "Search",
+    "searchPlaceholder": "Search...",
+    "reset": "Reset",
+    "purchase": "Purchase",
+    "available": "Available",
+    "sold": "Sold",
+    "soldOut": "Sold out",
+    "unavailable": "Upcoming Soon",
+    "prints": "Prints",
+    "printsFrom": "Prints from:",
+    "originalAvailable": "Original Available",
+    "originalSold": "Original Sold",
+    "size": "Size",
+    "price": "Price",
+    "customPrinting": "Custom Printing",
+    "customPrintingFeatures": [
+      "Canvas Prints",
+      "Various Sizes",
+      "Shipping and Delivery"
+    ],
+    "varies": "Varies",
+    "inquire": "Inquire",
+    "remove": "Remove",
+    "of": "of",
+    "enlargeImage": "Enlarge image",
+    "noResults": "No Results Found.",
+    "noPrintablePaintings": "No paintings are available for prints right now.",
+    "selected": "Selected:",
+    "showImage": "Show image",
+    "gallery": "Gallery",
+    "availableInPrints": "This item is available in prints",
+    "originalAlsoAvailable": "This item is also available for original,",
+    "copies": "copies",
+    "limitedEdition": "Limited edition of",
+    "buy": "Buy",
+    "contactEmail": "sahil@siansahil.com",
+    "orderThanksTitle": "Thank you so much for ordering this print. - Sahil",
+    "viewPainting": "View the original painting",
+    "noPrints": "No prints are available right now.",
+    "originalAvailableNote": "This original is available,"
+  },
+  "messages": {
+    "notFound": "This page is currently in construction!",
+    "loadError": "Oops! My website couldn't load. If you could reach out to sahilsiantech@gmail.com I will thankful <3.",
+    "collectionError": "An error has occured. Please forms me with a screenshot!",
+    "formInvalid": "Please fix the highlighted fields above.",
+    "formError": "Error submitting form.",
+    "formSuccessDefault": "Thank you! We'll be in touch within 24 hours.",
+    "fieldNotSupported": "Field not supported."
+  },
+  "integrations": {
+    "email": {
+      "recipient": "quotes@allkindsrailings.ca",
+      "fromName": "All Kinds Railings"
+    },
+    "googleAds": {
+      "id": "AW-18279896028",
+      "conversionLabel": "dV45CITKpsccENynxIxE"
+    }
+  }
+}

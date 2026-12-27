@@ -94,6 +94,8 @@ export interface SiteLabels {
     viewPainting?: string;
     /** Prints page: shown when nothing is for sale. */
     noPrints?: string;
+    /** Project gallery: the button that shows more photos (default "Show more"). */
+    showMore?: string;
     /** Prints page cards: the word before the lowest price (default "From", as in "From $40"). */
     printCardFrom?: string;
     /** Line under "Original Available" on the prints page; followed by the inquire link. */
@@ -193,7 +195,12 @@ export interface SiteDoc {
     };
     labels: SiteLabels;
     messages: SiteMessages;
-    integrations: { shopify: { printClubHandle: string }; email: { recipient: string; fromName: string } };
+    integrations: {
+        shopify: { printClubHandle: string };
+        email: { recipient: string; fromName: string };
+        /** Google Ads conversion tracking (lead forms report a conversion when sent). */
+        googleAds?: { id: string; conversionLabel?: string };
+    };
     /** Print sizes set in the dashboard Store page. */
     store?: { printSizes?: { id: string; label: string; priceCents: number }[] };
 }
@@ -259,6 +266,10 @@ export interface FaqCategory {
 /** Questions grouped into categories (older pages: one plain `items` list). */
 export interface FaqBlock {
     type: "faq";
+    /** A heading above the questions (e.g. on a home page). */
+    title?: string;
+    /** Its section's id on the page, e.g. "faq". */
+    anchor?: string;
     categories?: FaqCategory[];
     items?: FaqItem[];
 }
@@ -282,8 +293,18 @@ export type Block =
     | ColBlock
     | FaqBlock
     | { type: "richText"; body: string }
-    | { type: "form"; formId: string }
+    | { type: "form"; formId: string; /** Its section's id on the page, e.g. "quote" (for "#quote" links). */ anchor?: string }
+    | GalleryBlock
     | PrintClubBlock;
+
+/** A grid of project photos, e.g. a contractor's recent work. */
+export interface GalleryBlock {
+    type: "gallery";
+    title?: string;
+    /** Its section's id on the page, e.g. "projects" (for "#projects" links). */
+    anchor?: string;
+    images: Image[];
+}
 
 export interface FormDoc {
     $type: "form";

@@ -43,7 +43,7 @@ export const Content = ({title="Test", description="Test", profile, primary, sec
                         <Title title={title} processing={ctx.isProcessing} />
                     </div>
                 )}
-                <Typography value={description} level={"p"}></Typography>
+                {description?.trim() && <Typography value={description} level={"p"}></Typography>}
                 <div className={"ControlGroup flex flex-wrap gap-4 mt-4"}>
                     <Button button={primary} ></Button>
                     {secondary && <Button button={secondary}></Button>}
